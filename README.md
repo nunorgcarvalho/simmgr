@@ -38,4 +38,6 @@ Launch the local dashboard for the active project:
 python -m simmgr.cli dashboard
 ```
 
+The dashboard is a FastAPI backend plus React/Vite frontend. If the frontend has not been built yet, the server still exposes the JSON API and shows build instructions at `/`.
+
 See `docs/user_manual.md` for the simulator contract and demo notes, and `docs/dashboard_user_guide.md` for the dashboard. The repo also includes `demos/popstat_demo_simulator.py` plus seeded demo projects under `demos/`.

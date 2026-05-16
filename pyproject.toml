@@ -19,3 +19,6 @@ simmgr = "simmgr.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["simmgr*"]
+
+[tool.setuptools.package-data]
+"simmgr.dashboard" = ["frontend/dist/**/*"]

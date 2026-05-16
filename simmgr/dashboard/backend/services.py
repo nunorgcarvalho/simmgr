@@ -11,7 +11,14 @@ def filtered_runs(config: dict[str, Any], filters: RunFilters) -> TableResponse:
     data = run_rows(config)
     if filters.status:
         wanted = set(filters.status)
-        data = [row for row in data if row.get("status") in wanted]
+        if "any" not in wanted:
+            include_not_succeeded = "not_succeeded" in wanted
+            explicit = wanted - {"not_succeeded"}
+            data = [
+                row
+                for row in data
+                if row.get("status") in explicit or (include_not_succeeded and row.get("status") != "succeeded")
+            ]
     if filters.manifest_id:
         data = [row for row in data if row.get("first_manifest_id") == filters.manifest_id or row.get("last_manifest_id") == filters.manifest_id]
     if filters.replicate_min is not None:
@@ -29,7 +36,14 @@ def filtered_attempts(config: dict[str, Any], filters: AttemptFilters) -> TableR
     data = attempt_rows(config)
     if filters.status:
         wanted = set(filters.status)
-        data = [row for row in data if row.get("status") in wanted]
+        if "any" not in wanted:
+            include_not_succeeded = "not_succeeded" in wanted
+            explicit = wanted - {"not_succeeded"}
+            data = [
+                row
+                for row in data
+                if row.get("status") in explicit or (include_not_succeeded and row.get("status") != "succeeded")
+            ]
     if filters.plan_id:
         data = [row for row in data if row.get("plan_id") == filters.plan_id]
     if filters.failed_only:

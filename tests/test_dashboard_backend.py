@@ -11,6 +11,7 @@ from simmgr.ingest_manifest import ingest_manifest
 from simmgr.init_project import init_project
 from simmgr.logging_utils import append_jsonl
 from simmgr.plan_jobs import plan_jobs
+from simmgr.registry import connect
 
 
 def _project(tmp_path: Path) -> Path:
@@ -36,6 +37,13 @@ def test_fastapi_dashboard_core_endpoints(tmp_path: Path) -> None:
     assert runs["status"] == 200
     assert runs["json"]["total"] > 0
     run_id = runs["json"]["rows"][0]["run_id"]
+    with connect(config_path.parent / "registry" / "simmgr.sqlite") as conn:
+        conn.execute("UPDATE runs SET status = 'succeeded' WHERE run_id = ?", (run_id,))
+        conn.commit()
+    any_runs = client.get("/api/runs", params={"status": "any"})
+    not_succeeded = client.get("/api/runs", params={"status": "not_succeeded"})
+    assert any_runs["json"]["total"] == runs["json"]["total"]
+    assert not_succeeded["json"]["total"] == runs["json"]["total"] - 1
     detail = client.get(f"/api/runs/{run_id}")
     assert detail["status"] == 200
     assert detail["json"]["run"]["run_id"] == run_id
