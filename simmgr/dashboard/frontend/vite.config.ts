@@ -12,6 +12,16 @@ export default defineConfig({
   },
   build: {
     outDir: "dist",
-    emptyOutDir: true
+    emptyOutDir: true,
+    chunkSizeWarningLimit: 700,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          react: ["react", "react-dom", "@tanstack/react-query"],
+          charts: ["recharts"],
+          icons: ["lucide-react"]
+        }
+      }
+    }
   }
 });

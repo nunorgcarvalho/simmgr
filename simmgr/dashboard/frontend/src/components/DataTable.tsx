@@ -1,3 +1,12 @@
+import {
+  flexRender,
+  getCoreRowModel,
+  getSortedRowModel,
+  useReactTable,
+  type ColumnDef,
+  type SortingState
+} from "@tanstack/react-table";
+import { useState } from "react";
 import type { Row } from "../api/types";
 
 interface Props {
@@ -10,6 +19,20 @@ interface Props {
 export function DataTable({ rows, columns, onSelect, maxRows = 500 }: Props) {
   const inferred = columns ?? inferColumns(rows);
   const shown = rows.slice(0, maxRows);
+  const [sorting, setSorting] = useState<SortingState>([]);
+  const table = useReactTable({
+    data: shown,
+    columns: inferred.map((column): ColumnDef<Row> => ({
+      accessorKey: column,
+      header: column,
+      cell: (info) => formatCell(info.getValue()),
+      sortingFn: "alphanumeric"
+    })),
+    state: { sorting },
+    onSortingChange: setSorting,
+    getCoreRowModel: getCoreRowModel(),
+    getSortedRowModel: getSortedRowModel()
+  });
   return (
     <div>
       <div className="table-caption">
@@ -18,13 +41,24 @@ export function DataTable({ rows, columns, onSelect, maxRows = 500 }: Props) {
       <div className="table-wrap">
         <table className="data-table">
           <thead>
-            <tr>{inferred.map((column) => <th key={column}>{column}</th>)}</tr>
+            {table.getHeaderGroups().map((group) => (
+              <tr key={group.id}>
+                {group.headers.map((header) => (
+                  <th key={header.id}>
+                    <button className="sort-header" onClick={header.column.getToggleSortingHandler()}>
+                      {flexRender(header.column.columnDef.header, header.getContext())}
+                      <span>{sortMarker(header.column.getIsSorted())}</span>
+                    </button>
+                  </th>
+                ))}
+              </tr>
+            ))}
           </thead>
           <tbody>
-            {shown.map((row, idx) => (
-              <tr key={String(row.run_id ?? row.attempt_id ?? idx)} onClick={() => onSelect?.(row)}>
-                {inferred.map((column) => (
-                  <td key={column}>{formatCell(row[column])}</td>
+            {table.getRowModel().rows.map((row) => (
+              <tr key={row.id} onClick={() => onSelect?.(row.original)}>
+                {row.getVisibleCells().map((cell) => (
+                  <td key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>
                 ))}
               </tr>
             ))}
@@ -64,4 +98,10 @@ function formatCell(value: unknown): string {
   if (value === null || value === undefined) return "";
   if (typeof value === "object") return JSON.stringify(value);
   return String(value);
+}
+
+function sortMarker(direction: false | "asc" | "desc"): string {
+  if (direction === "asc") return " up";
+  if (direction === "desc") return " down";
+  return "";
 }

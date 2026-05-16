@@ -29,6 +29,8 @@ __pycache__/
 build/
 develop-eggs/
 dist/
+!simmgr/dashboard/frontend/dist/
+!simmgr/dashboard/frontend/dist/**
 downloads/
 eggs/
 .eggs/
@@ -174,6 +176,8 @@ venv/
 ENV/
 env.bak/
 venv.bak/
+node_modules/
+simmgr/dashboard/frontend/node_modules/
 
 # Spyder project settings
 .spyderproject

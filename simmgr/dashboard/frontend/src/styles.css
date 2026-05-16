@@ -104,6 +104,19 @@ code, pre { font-family: "JetBrains Mono", monospace; }
   white-space: nowrap;
   z-index: 1;
 }
+.sort-header {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  gap: 6px;
+  font: inherit;
+  font-weight: 800;
+  padding: 0;
+  text-align: left;
+}
+.sort-header span { color: #facc15; }
 .data-table td { padding: 9px 12px; border-top: 1px solid #eadfc7; white-space: nowrap; }
 .data-table tbody tr { cursor: pointer; }
 .data-table tbody tr:hover td { background: #f4ead5; }

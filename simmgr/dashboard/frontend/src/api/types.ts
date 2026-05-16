@@ -40,7 +40,7 @@ export interface Overview {
   recent_commands: Row[];
 }
 
-export interface CommandRecord {
+export interface CommandRecord extends Row {
   command_id: string;
   command_type: string;
   status: string;
