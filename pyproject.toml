@@ -12,7 +12,7 @@ authors = [{name = "Nuno", email = "noreply@example.com"}]
 dependencies = []
 
 [project.optional-dependencies]
-dashboard = ["shiny>=1.6", "pandas", "matplotlib"]
+dashboard = ["fastapi>=0.110", "uvicorn>=0.29", "pydantic>=2"]
 
 [project.scripts]
 simmgr = "simmgr.cli:main"
