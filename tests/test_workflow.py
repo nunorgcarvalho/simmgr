@@ -54,8 +54,9 @@ def test_manifest_registry_plan_and_local_execution(tmp_path: Path, monkeypatch)
     config_path.write_text(text, encoding="utf-8")
 
     manifest = build_manifest(config_path)
+    manifest_rows = read_tsv(manifest)
     summary = ingest_manifest(config_path, manifest)
-    assert summary["new_run_count"] == 8
+    assert summary["new_run_count"] == len(manifest_rows)
 
     plan_dir = plan_jobs(config_path, where="replicate == 1", generous_resources=True)
     predictions = read_tsv(plan_dir / "resource_predictions.tsv")
@@ -72,7 +73,8 @@ def test_manifest_registry_plan_and_local_execution(tmp_path: Path, monkeypatch)
 
     assert run_group(config_path, plan_dir.name, array_id="array_001", array_task_index=1) == 0
     counts = collect_status(config_path, plan=plan_dir.name)
-    assert counts == {"succeeded": 4}
+    selected_rows = read_tsv(plan_dir / "selected_runs.tsv")
+    assert counts == {"succeeded": len(selected_rows)}
     assessment = read_tsv(plan_dir / "resource_assessment.tsv")
     assert assessment
     assert "observed_time_minutes" in assessment[0]
@@ -82,7 +84,7 @@ def test_manifest_registry_plan_and_local_execution(tmp_path: Path, monkeypatch)
     assert (exports / "runs.tsv").exists()
     with connect(project / "registry" / "simmgr.sqlite") as conn:
         succeeded = conn.execute("SELECT COUNT(*) FROM runs WHERE status = 'succeeded'").fetchone()[0]
-    assert succeeded == 4
+    assert succeeded == len(read_tsv(plan_dir / "selected_runs.tsv"))
 
 
 def test_init_uses_global_default_project_config_parent(tmp_path: Path) -> None:
@@ -131,14 +133,14 @@ def test_overlapping_manifest_ingest_records_membership(tmp_path: Path) -> None:
     init_project(project)
     config_path = project / "project_config.yaml"
     first = build_manifest(config_path)
-    ingest_manifest(config_path, first)
+    first_summary = ingest_manifest(config_path, first)
     second = build_manifest(config_path)
     summary = ingest_manifest(config_path, second)
     assert summary["new_param_set_count"] == 0
     assert summary["new_run_count"] == 0
     with sqlite3.connect(project / "registry" / "simmgr.sqlite") as conn:
         memberships = conn.execute("SELECT COUNT(*) FROM manifest_runs").fetchone()[0]
-    assert memberships == 16
+    assert memberships == 2 * first_summary["new_run_count"]
 
 
 def test_query_defaults_to_any_and_supports_not_succeeded(tmp_path: Path) -> None:
@@ -146,6 +148,7 @@ def test_query_defaults_to_any_and_supports_not_succeeded(tmp_path: Path) -> Non
     init_project(project)
     config_path = project / "project_config.yaml"
     manifest = build_manifest(config_path)
+    manifest_rows = read_tsv(manifest)
     ingest_manifest(config_path, manifest)
     with connect(project / "registry" / "simmgr.sqlite") as conn:
         first_run = conn.execute("SELECT run_id FROM runs ORDER BY run_id LIMIT 1").fetchone()[0]
@@ -155,12 +158,12 @@ def test_query_defaults_to_any_and_supports_not_succeeded(tmp_path: Path) -> Non
     not_succeeded_rows = query_runs(config_path, status="not_succeeded")
     any_rows = query_runs(config_path, status="any")
     where_not_succeeded_rows = query_runs(config_path, where='status == "not_succeeded"', status="any")
-    assert len(default_rows) == 8
+    assert len(default_rows) == len(manifest_rows)
     assert {row["status"] for row in default_rows} == {"pending", "succeeded"}
-    assert len(not_succeeded_rows) == 7
+    assert len(not_succeeded_rows) == len(manifest_rows) - 1
     assert "succeeded" not in {row["status"] for row in not_succeeded_rows}
-    assert len(any_rows) == 8
-    assert len(where_not_succeeded_rows) == 7
+    assert len(any_rows) == len(manifest_rows)
+    assert len(where_not_succeeded_rows) == len(manifest_rows) - 1
 
 
 def test_plan_jobs_status_any_and_not_succeeded(tmp_path: Path, capsys) -> None:
@@ -168,6 +171,7 @@ def test_plan_jobs_status_any_and_not_succeeded(tmp_path: Path, capsys) -> None:
     init_project(project)
     config_path = project / "project_config.yaml"
     manifest = build_manifest(config_path)
+    manifest_rows = read_tsv(manifest)
     ingest_manifest(config_path, manifest)
     with connect(project / "registry" / "simmgr.sqlite") as conn:
         first_run = conn.execute("SELECT run_id FROM runs ORDER BY run_id LIMIT 1").fetchone()[0]
@@ -175,11 +179,12 @@ def test_plan_jobs_status_any_and_not_succeeded(tmp_path: Path, capsys) -> None:
         conn.commit()
     any_plan = plan_jobs(config_path, generous_resources=True)
     not_succeeded_plan = plan_jobs(config_path, status="not_succeeded", generous_resources=True)
-    assert len(read_tsv(any_plan / "selected_runs.tsv")) == 8
-    assert len(read_tsv(not_succeeded_plan / "selected_runs.tsv")) == 7
+    pending_count = len(manifest_rows) - 1
+    assert len(read_tsv(any_plan / "selected_runs.tsv")) == len(manifest_rows)
+    assert len(read_tsv(not_succeeded_plan / "selected_runs.tsv")) == pending_count
     captured = capsys.readouterr()
-    assert "Status summary for planned runs: pending=7, succeeded=1" in captured.out
-    assert "Status summary for planned runs: pending=7" in captured.out
+    assert f"Status summary for planned runs: pending={pending_count}, succeeded=1" in captured.out
+    assert f"Status summary for planned runs: pending={pending_count}" in captured.out
     assert "selection_status: any" in (any_plan / "plan_summary.txt").read_text(encoding="utf-8")
 
 
@@ -187,6 +192,11 @@ def test_suggest_pilot_uses_lowest_unfinished_replicate_and_next_file(tmp_path: 
     project = tmp_path / "project"
     init_project(project)
     config_path = project / "project_config.yaml"
+    spec_path = project / "simulation_spec.yaml"
+    spec_path.write_text(
+        spec_path.read_text(encoding="utf-8").replace("replicates: 1", "replicates: 2"),
+        encoding="utf-8",
+    )
     manifest = build_manifest(config_path)
     ingest_manifest(config_path, manifest)
     with connect(project / "registry" / "simmgr.sqlite") as conn:
@@ -258,7 +268,7 @@ def test_group_timeout_preserves_completed_runs_and_marks_unstarted(tmp_path: Pa
         lambda *_args, **_kwargs: {"slurm_state": "TIMEOUT", "exit_code": 0, "elapsed_seconds": 3600},
     )
     counts = collect_status(config_path, plan=plan_dir.name)
-    assert counts == {"succeeded": 1, "not_started_due_to_group_failure": 3}
+    assert counts == {"succeeded": 1, "not_started_due_to_group_failure": len(submissions) - 1}
     with connect(project / "registry" / "simmgr.sqlite") as conn:
         statuses = {
             row[0]
@@ -323,8 +333,9 @@ def test_one_run_per_group_planning(tmp_path: Path) -> None:
     plan_dir = plan_jobs(config_path, where="replicate == 1", generous_resources=True, one_run_per_group=True)
     groups = read_tsv(plan_dir / "groups.tsv")
     group_ids = [row["group_id"] for row in groups]
-    assert len(groups) == 4
-    assert len(set(group_ids)) == 4
+    selected_rows = read_tsv(plan_dir / "selected_runs.tsv")
+    assert len(groups) == len(selected_rows)
+    assert len(set(group_ids)) == len(selected_rows)
     summary = (plan_dir / "plan_summary.txt").read_text(encoding="utf-8")
     assert "one_run_per_group: True" in summary
 

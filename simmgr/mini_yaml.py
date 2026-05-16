@@ -94,10 +94,16 @@ def _parse_list(lines: list[tuple[int, str]], index: int, indent: int) -> tuple[
         if ":" in item and not item.startswith(("'", '"', "{", "[")):
             key, value_text = item.split(":", 1)
             value: dict[str, Any] = {}
-            value[key.strip()] = _parse_scalar(value_text.strip()) if value_text.strip() else {}
-            if index < len(lines) and lines[index][0] > current_indent:
-                more, index = _parse_mapping(lines, index, lines[index][0])
-                value.update(more)
+            key = key.strip()
+            if value_text.strip():
+                value[key] = _parse_scalar(value_text.strip())
+                if index < len(lines) and lines[index][0] > current_indent:
+                    more, index = _parse_mapping(lines, index, lines[index][0])
+                    value.update(more)
+            elif index < len(lines) and lines[index][0] > current_indent:
+                value[key], index = _parse_block(lines, index, lines[index][0])
+            else:
+                value[key] = {}
             out.append(value)
         else:
             out.append(_parse_scalar(item))

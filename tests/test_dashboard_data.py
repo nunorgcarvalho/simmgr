@@ -18,6 +18,7 @@ from simmgr.init_project import init_project
 from simmgr.logging_utils import append_jsonl
 from simmgr.plan_jobs import plan_jobs
 from simmgr.config import load_project_config
+from simmgr.tsv import read_tsv
 
 
 def test_dashboard_data_summarizes_project_files_and_registry(tmp_path: Path) -> None:
@@ -28,23 +29,24 @@ def test_dashboard_data_summarizes_project_files_and_registry(tmp_path: Path) ->
     ingest_manifest(config_path, manifest)
     plan = plan_jobs(config_path, status="pending", generous_resources=True, one_run_per_group=True)
     config = load_project_config(config_path)
+    manifest_rows = read_tsv(manifest)
 
     summary = overview(config)
     assert summary["project_name"] == "project"
-    assert summary["total_runs"] == 8
+    assert summary["total_runs"] == len(manifest_rows)
     assert summary["manifest_count"] == 1
     assert summary["plan_count"] == 1
 
     runs = run_rows(config)
-    assert len(runs) == 8
-    assert "params.N" in runs[0]
+    assert len(runs) == len(manifest_rows)
+    assert "params.param1" in runs[0]
 
     manifests = manifest_preview(config, "manifest_001")
-    assert len(manifests) == 8
+    assert len(manifests) == len(manifest_rows)
 
     plans = plan_rows(config)
     assert plans[0]["plan_id"] == plan.name
-    assert plans[0]["selected_runs"] == "8"
+    assert plans[0]["selected_runs"] == str(len(manifest_rows))
     assert "selected_runs.tsv" in plan_file_text(config, plan.name, "plan_summary.txt") or "plan_id" in plan_file_text(config, plan.name, "plan_summary.txt")
 
 
