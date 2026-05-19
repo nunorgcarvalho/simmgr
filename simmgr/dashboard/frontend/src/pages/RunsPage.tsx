@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
 import type { Row } from "../api/types";
 import { DataTable } from "../components/DataTable";
+import { JsonBlock } from "../components/JsonBlock";
 
 export function RunsPage() {
   const [status, setStatus] = useState("");
@@ -30,7 +31,9 @@ export function RunsPage() {
         <aside className="card sticky-detail">
           <h3>Run detail</h3>
           <input className="detail-input" value={detailId} onChange={(e) => setDetailId(e.target.value)} placeholder="Paste or type a run_id" />
-          <pre>{detail.data ? JSON.stringify(detail.data, null, 2) : "Click a run to inspect it."}</pre>
+          {detail.isFetching && <p className="muted">Loading run detail...</p>}
+          {detail.isError && <pre>{String(detail.error)}</pre>}
+          {!detail.isError && <JsonBlock value={detail.data} fallback="Click a run to inspect it." />}
         </aside>
       </div>
     </section>

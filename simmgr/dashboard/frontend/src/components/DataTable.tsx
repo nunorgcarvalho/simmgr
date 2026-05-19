@@ -23,7 +23,8 @@ export function DataTable({ rows, columns, onSelect, maxRows = 500 }: Props) {
   const table = useReactTable({
     data: shown,
     columns: inferred.map((column): ColumnDef<Row> => ({
-      accessorKey: column,
+      id: column,
+      accessorFn: (row) => row[column],
       header: column,
       cell: (info) => formatCell(info.getValue()),
       sortingFn: "alphanumeric"

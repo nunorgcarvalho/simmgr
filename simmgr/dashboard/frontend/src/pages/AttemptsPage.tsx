@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
 import type { Row } from "../api/types";
 import { DataTable } from "../components/DataTable";
+import { JsonBlock } from "../components/JsonBlock";
 
 export function AttemptsPage() {
   const [status, setStatus] = useState("");
@@ -30,7 +31,9 @@ export function AttemptsPage() {
         <aside className="card sticky-detail">
           <h3>Attempt detail</h3>
           <input className="detail-input" value={detailId} onChange={(e) => setDetailId(e.target.value)} placeholder="Paste or type an attempt_id" />
-          <pre>{detail.data ? JSON.stringify(detail.data, null, 2) : "Click an attempt to inspect it."}</pre>
+          {detail.isFetching && <p className="muted">Loading attempt detail...</p>}
+          {detail.isError && <pre>{String(detail.error)}</pre>}
+          {!detail.isError && <JsonBlock value={detail.data} fallback="Click an attempt to inspect it." />}
         </aside>
       </div>
     </section>
