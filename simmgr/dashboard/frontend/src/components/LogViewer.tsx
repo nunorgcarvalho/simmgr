@@ -47,9 +47,9 @@ function AttemptLogDetails({ log, navigate }: { log: Row; navigate?: Navigate })
       <div className="log-actions">
         {Boolean(log.attempt_id) && <button className="link-button" onClick={() => navigate?.("attempts", { attemptId: String(log.attempt_id) })}>{String(log.attempt_id)}</button>}
         {Boolean(log.plan_id) && <button className="link-button" onClick={() => navigate?.("plans", { planId: String(log.plan_id) })}>plan {String(log.plan_id)}</button>}
-        {Boolean(log.group_id) && <span>group {String(log.group_id)}</span>}
-        {Boolean(log.array_id) && <span>array {String(log.array_id)}</span>}
-        {Boolean(log.slurm_job_id) && <span>Slurm {String(log.slurm_job_id)}</span>}
+        {Boolean(log.group_log_path) ? <button className="link-button" onClick={() => openProjectFile(String(log.group_log_path))}>group {String(log.group_id)}</button> : Boolean(log.group_id) && <span>group {String(log.group_id)}</span>}
+        {Boolean(log.stdout_path) ? <button className="link-button" onClick={() => openProjectFile(String(log.stdout_path))}>array {String(log.array_id ?? "stdout")}</button> : Boolean(log.array_id) && <span>array {String(log.array_id)}</span>}
+        {Boolean(log.stderr_path) ? <button className="link-button" onClick={() => openProjectFile(String(log.stderr_path))}>Slurm {String(log.slurm_job_id ?? "stderr")}</button> : Boolean(log.slurm_job_id) && <span>Slurm {String(log.slurm_job_id)}</span>}
         {Boolean(log.stdout_path) && <button className="link-button" onClick={() => openProjectFile(String(log.stdout_path))}>stdout</button>}
         {Boolean(log.stderr_path) && <button className="link-button" onClick={() => openProjectFile(String(log.stderr_path))}>stderr</button>}
       </div>

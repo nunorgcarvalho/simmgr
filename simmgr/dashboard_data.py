@@ -251,7 +251,8 @@ def list_log_files(config: dict[str, Any], query: str = "") -> list[dict[str, An
                 "modified_at": path.stat().st_mtime,
             }
             if kind == "attempt":
-                row.update({key: value for key, value in attempts_by_id.get(path.stem, {}).items() if key in {
+                attempt = attempts_by_id.get(path.stem, {})
+                row.update({key: value for key, value in attempt.items() if key in {
                     "attempt_id",
                     "run_id",
                     "plan_id",
@@ -262,6 +263,8 @@ def list_log_files(config: dict[str, Any], query: str = "") -> list[dict[str, An
                     "stdout_path",
                     "stderr_path",
                 }})
+                if attempt.get("plan_id") and attempt.get("group_id"):
+                    row["group_log_path"] = str(logs_dir / "groups" / f"{attempt['plan_id']}_{attempt['group_id']}.jsonl")
             out.append(row)
     return out
 
