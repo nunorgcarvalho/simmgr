@@ -281,6 +281,8 @@ pre {
 }
 .empty { min-height: 260px; display: grid; place-content: center; text-align: center; color: var(--muted); }
 .doc-view { min-height: 70vh; }
+.docs-layout { align-items: start; display: grid; gap: 18px; grid-template-columns: 240px minmax(0, 1fr); }
+.docs-sidebar { max-height: calc(100vh - 32px); overflow: auto; position: sticky; top: 16px; }
 .markdown-body {
   color: var(--ink);
   line-height: 1.65;
@@ -293,8 +295,15 @@ pre {
   padding: 2px 5px;
 }
 .markdown-body pre {
-  color: #e6fff5;
+  background: #f7edd5;
+  border: 1px solid var(--line);
+  color: var(--ink);
   white-space: pre-wrap;
+}
+.markdown-body pre code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
 }
 .markdown-body table {
   border-collapse: collapse;
@@ -310,5 +319,7 @@ pre {
   .app-shell.sidebar-collapsed { grid-template-columns: 1fr; }
   .sidebar nav { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
   .topbar, .grid.detail-layout, .split { grid-template-columns: 1fr; display: grid; }
+  .docs-layout { grid-template-columns: 1fr; }
+  .docs-sidebar { max-height: none; position: relative; top: auto; }
   .project-pill { max-width: 100%; }
 }

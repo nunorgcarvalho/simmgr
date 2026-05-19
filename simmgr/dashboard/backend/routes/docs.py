@@ -14,10 +14,11 @@ def docs_root() -> Path:
 @router.get("/project-docs")
 def docs():
     root = docs_root()
+    files = sorted(root.glob("*.md"), key=lambda path: (path.name != "user_manual.md", path.name.lower()))
     return {
         "rows": [
             {"name": path.name, "path": str(path), "size_bytes": path.stat().st_size}
-            for path in sorted(root.glob("*.md"))
+            for path in files
         ]
     }
 
