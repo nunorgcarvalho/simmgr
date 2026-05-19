@@ -6,7 +6,7 @@ import {
   type ColumnDef,
   type SortingState
 } from "@tanstack/react-table";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { Row } from "../api/types";
 
 interface Props {
@@ -17,18 +17,24 @@ interface Props {
 }
 
 export function DataTable({ rows, columns, onSelect, maxRows = 500 }: Props) {
-  const inferred = columns ?? inferColumns(rows);
-  const shown = rows.slice(0, maxRows);
+  const columnKey = columns?.join("\u0000") ?? "";
+  const inferred = useMemo(() => columns ?? inferColumns(rows), [columnKey, rows]);
+  const shown = useMemo(() => rows.slice(0, maxRows), [rows, maxRows]);
+  const tableColumns = useMemo(
+    () =>
+      inferred.map((column): ColumnDef<Row> => ({
+        id: column,
+        accessorFn: (row) => row[column],
+        header: column,
+        cell: (info) => formatCell(info.getValue()),
+        sortingFn: "alphanumeric"
+      })),
+    [inferred]
+  );
   const [sorting, setSorting] = useState<SortingState>([]);
   const table = useReactTable({
     data: shown,
-    columns: inferred.map((column): ColumnDef<Row> => ({
-      id: column,
-      accessorFn: (row) => row[column],
-      header: column,
-      cell: (info) => formatCell(info.getValue()),
-      sortingFn: "alphanumeric"
-    })),
+    columns: tableColumns,
     state: { sorting },
     onSortingChange: setSorting,
     getCoreRowModel: getCoreRowModel(),
