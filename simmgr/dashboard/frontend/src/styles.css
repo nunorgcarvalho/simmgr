@@ -250,9 +250,11 @@ pre {
 .log-detail-stack { display: grid; gap: 12px; min-width: 0; }
 .log-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .log-list { display: grid; gap: 8px; max-height: 680px; overflow: auto; }
-.log-list button { text-align: left; border: 1px solid var(--line); border-radius: 14px; padding: 10px; background: var(--card); cursor: pointer; }
+.log-list button { text-align: left; border: 1px solid var(--line); border-radius: 12px; padding: 7px 9px; background: var(--card); cursor: pointer; }
 .log-list button.selected { border-color: var(--blue); background: #eff6ff; }
 .log-list span { display: block; color: var(--muted); overflow-wrap: anywhere; }
+.attempt-log-card { background: linear-gradient(135deg, #fffdf7, #f4ead5); }
+.attempt-log-card .log-actions + .log-actions { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; }
 .command-card { display: grid; gap: 10px; align-content: start; }
 .command-card button, .secondary-button {
   border: 0;
