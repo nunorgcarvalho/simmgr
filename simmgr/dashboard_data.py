@@ -229,8 +229,8 @@ def list_log_files(config: dict[str, Any], query: str = "") -> list[dict[str, An
         ("attempt", "attempts", "*.jsonl"),
         ("group", "groups", "*.jsonl"),
         ("slurm", "slurm", "*"),
-        ("dashboard", "dashboard_commands", "*.jsonl"),
     ]
+    attempts_by_id = {row.get("attempt_id"): row for row in attempt_rows(config)}
     out = []
     query_lower = query.lower()
     for kind, subdir, pattern in patterns:
@@ -243,15 +243,26 @@ def list_log_files(config: dict[str, Any], query: str = "") -> list[dict[str, An
             text = path.name.lower()
             if query_lower and query_lower not in text:
                 continue
-            out.append(
-                {
-                    "kind": kind,
-                    "name": path.name,
-                    "path": str(path),
-                    "size_bytes": path.stat().st_size,
-                    "modified_at": path.stat().st_mtime,
-                }
-            )
+            row = {
+                "kind": kind,
+                "name": path.name,
+                "path": str(path),
+                "size_bytes": path.stat().st_size,
+                "modified_at": path.stat().st_mtime,
+            }
+            if kind == "attempt":
+                row.update({key: value for key, value in attempts_by_id.get(path.stem, {}).items() if key in {
+                    "attempt_id",
+                    "run_id",
+                    "plan_id",
+                    "group_id",
+                    "array_id",
+                    "slurm_job_id",
+                    "slurm_array_task_id",
+                    "stdout_path",
+                    "stderr_path",
+                }})
+            out.append(row)
     return out
 
 

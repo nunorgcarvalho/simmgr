@@ -24,6 +24,13 @@ export function CommandsPage() {
     <section className="page">
       <div className="page-title"><h2>Commands</h2><p>Run known SimMgr operations through safe, logged API actions.</p></div>
       <div className="grid two">
+        <article className="card">
+          <h3>Command help</h3>
+          <p><b>Dry-run submission</b> prints or records what would be submitted to Slurm without actually calling `sbatch`.</p>
+          <p><b>Retry policy: oom</b> replans failed OOM runs with increased RAM. <b>timeout</b> replans timed-out runs with increased time.</p>
+          <p><b>Generous resources</b> uses conservative defaults or caps rather than relying tightly on the learned resource model, which is useful for pilots and recovery runs.</p>
+          <p className="muted">Dashboard command history is shown below. Raw dashboard command logs are intentionally kept on this page rather than mixed into the Logs browser.</p>
+        </article>
         <article className="card command-card">
           <h3>Safe maintenance</h3>
           <button onClick={() => mutation.mutate({ name: "build-manifest" })}>Build Manifest</button>

@@ -103,6 +103,18 @@ code, pre { font-family: "JetBrains Mono", monospace; }
 .stack { display: grid; gap: 18px; min-width: 0; }
 .sticky-detail { position: sticky; top: 18px; }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.tabbar { display: flex; flex-wrap: wrap; gap: 8px; }
+.tabbar button {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fffdf7;
+  color: var(--ink);
+  cursor: pointer;
+  font-weight: 800;
+  padding: 9px 14px;
+  text-transform: capitalize;
+}
+.tabbar button.active, .tabbar button:hover { background: #18333e; color: #fff8e7; }
 .section-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .section-header h3 { margin: 0; }
 .section-header label { align-items: center; display: flex; gap: 6px; color: var(--muted); font-weight: 800; }
@@ -216,6 +228,8 @@ pre {
   overflow-wrap: anywhere;
 }
 .split { display: grid; grid-template-columns: minmax(300px, .75fr) minmax(0, 1.25fr); gap: 18px; }
+.log-detail-stack { display: grid; gap: 12px; min-width: 0; }
+.log-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .log-list { display: grid; gap: 8px; max-height: 680px; overflow: auto; }
 .log-list button { text-align: left; border: 1px solid var(--line); border-radius: 14px; padding: 10px; background: var(--card); cursor: pointer; }
 .log-list button.selected { border-color: var(--blue); background: #eff6ff; }
