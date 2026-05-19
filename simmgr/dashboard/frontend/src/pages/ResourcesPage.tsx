@@ -4,6 +4,7 @@ import { Scatter, ScatterChart, CartesianGrid, ResponsiveContainer, Tooltip, XAx
 import { api } from "../api/client";
 import type { Row } from "../api/types";
 import { DataTable } from "../components/DataTable";
+import { JsonBlock } from "../components/JsonBlock";
 
 export function ResourcesPage() {
   const [selected, setSelected] = useState<Row | null>(null);
@@ -25,7 +26,7 @@ export function ResourcesPage() {
         <article className="card"><h3>RAM prediction</h3><ResourceScatter data={diag} x="ramPred" y="ramObs" /></article>
       </div>
       <article className="card"><h3>Resource models</h3><DataTable rows={models.data?.rows ?? []} onSelect={setSelected} /></article>
-      <article className="card"><h3>Model JSON</h3><pre>{model.data ? JSON.stringify(model.data, null, 2) : "Select a model."}</pre></article>
+      <article className="card"><h3>Model JSON</h3><JsonBlock value={model.data} fallback="Select a model." maxChars={8000} /></article>
       <article className="card"><h3>Diagnostics</h3><DataTable rows={diagnostics.data?.rows ?? []} /></article>
     </section>
   );

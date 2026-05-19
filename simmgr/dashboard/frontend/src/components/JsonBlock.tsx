@@ -1,6 +1,20 @@
-export function JsonBlock({ value, fallback }: { value: unknown; fallback: string }) {
+import { useState } from "react";
+
+export function JsonBlock({ value, fallback, maxChars = 12000 }: { value: unknown; fallback: string; maxChars?: number }) {
+  const [expanded, setExpanded] = useState(false);
   if (value === undefined || value === null) return <pre>{fallback}</pre>;
-  return <pre>{safeJsonStringify(value)}</pre>;
+  const text = safeJsonStringify(value);
+  const truncated = text.length > maxChars && !expanded;
+  return (
+    <div>
+      <pre>{truncated ? `${text.slice(0, maxChars)}\n... truncated ${text.length - maxChars} characters ...` : text}</pre>
+      {text.length > maxChars && (
+        <button className="secondary-button" onClick={() => setExpanded((current) => !current)}>
+          {expanded ? "Collapse JSON" : "Show full JSON"}
+        </button>
+      )}
+    </div>
+  );
 }
 
 function safeJsonStringify(value: unknown): string {

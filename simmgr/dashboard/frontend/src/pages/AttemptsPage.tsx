@@ -3,19 +3,24 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
 import type { Row } from "../api/types";
 import { DataTable } from "../components/DataTable";
-import { JsonBlock } from "../components/JsonBlock";
+import { DetailCard } from "../components/DetailCard";
 
 export function AttemptsPage() {
   const [status, setStatus] = useState("");
   const [search, setSearch] = useState("");
+  const [detailInput, setDetailInput] = useState("");
   const [detailId, setDetailId] = useState("");
   const attempts = useQuery({ queryKey: ["attempts", status, search], queryFn: () => api.attempts({ status, search, limit: 1000 }) });
   const detail = useQuery({
     queryKey: ["attempt", detailId],
     queryFn: () => api.attempt(detailId),
-    enabled: Boolean(detailId)
+    enabled: Boolean(detailId),
+    retry: false
   });
-  const selectAttempt = (row: Row) => setDetailId(String(row.attempt_id ?? ""));
+  const loadAttempt = (attemptId: string) => {
+    setDetailInput(attemptId);
+    setDetailId(attemptId);
+  };
   return (
     <section className="page">
       <div className="page-title"><h2>Attempts</h2><p>Inspect execution attempts, Slurm metadata, resource usage, and failure reasons.</p></div>
@@ -27,13 +32,46 @@ export function AttemptsPage() {
         <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search attempt, run, plan, group, Slurm IDs..." />
       </div>
       <div className="grid detail-layout">
-        <article className="card"><DataTable rows={attempts.data?.rows ?? []} onSelect={selectAttempt} maxRows={1000} /></article>
+        <article className="card"><DataTable rows={attempts.data?.rows ?? []} onSelect={(row) => loadAttempt(String(row.attempt_id ?? ""))} maxRows={1000} /></article>
         <aside className="card sticky-detail">
           <h3>Attempt detail</h3>
-          <input className="detail-input" value={detailId} onChange={(e) => setDetailId(e.target.value)} placeholder="Paste or type an attempt_id" />
+          <div className="detail-lookup">
+            <input
+              className="detail-input"
+              value={detailInput}
+              onChange={(e) => setDetailInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") setDetailId(detailInput.trim());
+              }}
+              placeholder="Paste or type an attempt_id"
+            />
+            <button className="secondary-button" onClick={() => setDetailId(detailInput.trim())}>Lookup</button>
+          </div>
           {detail.isFetching && <p className="muted">Loading attempt detail...</p>}
           {detail.isError && <pre>{String(detail.error)}</pre>}
-          {!detail.isError && <JsonBlock value={detail.data} fallback="Click an attempt to inspect it." />}
+          {!detail.isError && (
+            detail.data ? (
+              <div className="detail-stack">
+                <DetailCard
+                  title="Attempt"
+                  row={detail.data}
+                  columns={["attempt_id", "status", "run_id", "plan_id", "group_id", "array_id", "slurm_job_id", "attempt", "exit_reason"]}
+                />
+                <DetailCard
+                  title="Resources"
+                  row={detail.data}
+                  columns={["allocated_time_minutes", "allocated_ram_gb", "allocated_cpus", "elapsed_seconds", "max_rss_gb", "max_rss_source", "slurm_state", "slurm_elapsed_seconds"]}
+                />
+                <DetailCard
+                  title="Logs and Outputs"
+                  row={detail.data}
+                  columns={["attempt_log_path", "stdout_path", "stderr_path", "output_dir"]}
+                />
+              </div>
+            ) : (
+              <p className="muted">Click an attempt, or type an attempt_id and press Enter.</p>
+            )
+          )}
         </aside>
       </div>
     </section>

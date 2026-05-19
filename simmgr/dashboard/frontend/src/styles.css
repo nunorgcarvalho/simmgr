@@ -91,7 +91,27 @@ code, pre { font-family: "JetBrains Mono", monospace; }
   background: #fffdf7;
   min-width: 220px;
 }
-.detail-input { width: 100%; margin-bottom: 12px; }
+.detail-input { width: 100%; }
+.detail-lookup { display: flex; gap: 8px; margin-bottom: 12px; }
+.detail-lookup .detail-input { min-width: 0; }
+.detail-stack { display: grid; gap: 14px; }
+.detail-card {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #fffdf7;
+  padding: 14px;
+}
+.detail-card h4, .detail-stack h4 { margin: 0 0 10px; }
+.detail-card dl { display: grid; gap: 8px; margin: 0; }
+.detail-card dl div { display: grid; gap: 2px; }
+.detail-card dt { color: var(--muted); font-size: .74rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.detail-card dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  font-family: "JetBrains Mono", monospace;
+  font-size: .82rem;
+}
 .table-caption { color: var(--muted); margin-bottom: 8px; font-size: .9rem; }
 .table-wrap { max-height: 720px; overflow: auto; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
 .data-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .86rem; user-select: text; }
@@ -137,7 +157,7 @@ pre {
 .log-list button.selected { border-color: var(--blue); background: #eff6ff; }
 .log-list span { display: block; color: var(--muted); overflow-wrap: anywhere; }
 .command-card { display: grid; gap: 10px; align-content: start; }
-.command-card button {
+.command-card button, .secondary-button {
   border: 0;
   border-radius: 13px;
   padding: 11px 14px;
@@ -146,6 +166,7 @@ pre {
   cursor: pointer;
   font-weight: 800;
 }
+.secondary-button { white-space: nowrap; }
 .command-card.danger button { background: #991b1b; }
 .command-card label { display: grid; gap: 5px; color: var(--muted); }
 .command-card label.inline { display: flex; align-items: center; color: var(--ink); }
