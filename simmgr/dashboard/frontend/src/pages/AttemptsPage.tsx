@@ -4,12 +4,13 @@ import { api } from "../api/client";
 import type { Row } from "../api/types";
 import { DataTable } from "../components/DataTable";
 import { DetailCard } from "../components/DetailCard";
+import type { Navigate } from "../navigation";
 
-export function AttemptsPage() {
+export function AttemptsPage({ initialAttemptId, initialRunId, navigate }: { initialAttemptId?: string; initialRunId?: string; navigate?: Navigate }) {
   const [status, setStatus] = useState("");
-  const [search, setSearch] = useState("");
-  const [detailInput, setDetailInput] = useState("");
-  const [detailId, setDetailId] = useState("");
+  const [search, setSearch] = useState(initialRunId ?? "");
+  const [detailInput, setDetailInput] = useState(initialAttemptId ?? "");
+  const [detailId, setDetailId] = useState(initialAttemptId ?? "");
   const attempts = useQuery({ queryKey: ["attempts", status, search], queryFn: () => api.attempts({ status, search, limit: 1000 }) });
   const detail = useQuery({
     queryKey: ["attempt", detailId],
@@ -32,7 +33,7 @@ export function AttemptsPage() {
         <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search attempt, run, plan, group, Slurm IDs..." />
       </div>
       <div className="grid detail-layout">
-        <article className="card"><DataTable rows={attempts.data?.rows ?? []} onSelect={(row) => loadAttempt(String(row.attempt_id ?? ""))} maxRows={1000} /></article>
+        <article className="card"><DataTable rows={attempts.data?.rows ?? []} onSelect={(row) => loadAttempt(String(row.attempt_id ?? ""))} navigate={navigate} maxRows={1000} /></article>
         <aside className="card sticky-detail">
           <h3>Attempt detail</h3>
           <div className="detail-lookup">

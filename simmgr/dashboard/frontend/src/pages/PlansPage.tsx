@@ -3,10 +3,11 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
 import type { Row } from "../api/types";
 import { DataTable } from "../components/DataTable";
+import type { Navigate } from "../navigation";
 
 const planFiles = ["plan_summary.txt", "sbatch_commands.sh", "selected_runs.tsv", "resource_predictions.tsv", "groups.tsv", "arrays.tsv", "submission.tsv"];
 
-export function PlansPage() {
+export function PlansPage({ initialPlanId: _initialPlanId, navigate }: { initialPlanId?: string; navigate?: Navigate }) {
   const [selected, setSelected] = useState<Row | null>(null);
   const [file, setFile] = useState("plan_summary.txt");
   const plans = useQuery({ queryKey: ["plans"], queryFn: api.plans });
@@ -15,7 +16,7 @@ export function PlansPage() {
   return (
     <section className="page">
       <div className="page-title"><h2>Plans</h2><p>Review Slurm plans before submission and inspect plan artifacts.</p></div>
-      <article className="card"><DataTable rows={plans.data?.rows ?? []} onSelect={setSelected} /></article>
+      <article className="card"><DataTable rows={plans.data?.rows ?? []} onSelect={setSelected} navigate={navigate} /></article>
       <article className="card">
         <div className="toolbar">
           <h3>{planId || "No plan selected"}</h3>

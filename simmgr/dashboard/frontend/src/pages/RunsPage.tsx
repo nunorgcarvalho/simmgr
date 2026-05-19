@@ -4,12 +4,13 @@ import { api } from "../api/client";
 import type { Row } from "../api/types";
 import { DataTable } from "../components/DataTable";
 import { DetailCard } from "../components/DetailCard";
+import type { Navigate } from "../navigation";
 
-export function RunsPage() {
+export function RunsPage({ initialRunId, navigate }: { initialRunId?: string; navigate?: Navigate }) {
   const [status, setStatus] = useState("");
   const [search, setSearch] = useState("");
-  const [detailInput, setDetailInput] = useState("");
-  const [detailId, setDetailId] = useState("");
+  const [detailInput, setDetailInput] = useState(initialRunId ?? "");
+  const [detailId, setDetailId] = useState(initialRunId ?? "");
   const runs = useQuery({ queryKey: ["runs", status, search], queryFn: () => api.runs({ status, search, limit: 1000 }) });
   const detail = useQuery({
     queryKey: ["run", detailId],
@@ -34,7 +35,7 @@ export function RunsPage() {
         <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search run IDs, params, manifests..." />
       </div>
       <div className="grid detail-layout">
-        <article className="card"><DataTable rows={runs.data?.rows ?? []} onSelect={(row) => loadRun(String(row.run_id ?? ""))} maxRows={1000} /></article>
+        <article className="card"><DataTable rows={runs.data?.rows ?? []} onSelect={(row) => loadRun(String(row.run_id ?? ""))} navigate={navigate} maxRows={1000} /></article>
         <aside className="card sticky-detail">
           <h3>Run detail</h3>
           <div className="detail-lookup">
@@ -66,6 +67,7 @@ export function RunsPage() {
                     rows={selectedAttempts}
                     columns={["attempt_id", "status", "plan_id", "group_id", "array_id", "slurm_job_id", "allocated_time_minutes", "allocated_ram_gb", "elapsed_seconds", "max_rss_gb", "exit_reason"]}
                     maxRows={25}
+                    navigate={navigate}
                   />
                 </div>
               </div>

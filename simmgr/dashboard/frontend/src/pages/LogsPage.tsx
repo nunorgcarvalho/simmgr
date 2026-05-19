@@ -2,8 +2,9 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { LogViewer } from "../components/LogViewer";
+import type { Navigate } from "../navigation";
 
-export function LogsPage() {
+export function LogsPage({ initialLogPath: _initialLogPath, navigate: _navigate }: { initialLogPath?: string; navigate?: Navigate }) {
   const [search, setSearch] = useState("");
   const logs = useQuery({ queryKey: ["logs", search], queryFn: () => api.logs(search) });
   return (

@@ -26,7 +26,8 @@ body {
 button, input, select { font: inherit; }
 code, pre { font-family: "JetBrains Mono", monospace; }
 
-.app-shell { display: grid; grid-template-columns: 270px minmax(0, 1fr); min-height: 100vh; }
+.app-shell { display: grid; grid-template-columns: 270px minmax(0, 1fr); min-height: 100vh; transition: grid-template-columns .18s ease; }
+.app-shell.sidebar-collapsed { grid-template-columns: 64px minmax(0, 1fr); }
 .sidebar {
   position: sticky;
   top: 0;
@@ -34,10 +35,24 @@ code, pre { font-family: "JetBrains Mono", monospace; }
   padding: 24px 18px;
   background: linear-gradient(180deg, #10252d, #17313c 60%, #0c181d);
   color: #f8f3e7;
+  overflow: hidden;
 }
 .brand { display: flex; gap: 12px; align-items: center; margin-bottom: 28px; }
 .brand strong { display: block; font-size: 1.35rem; }
 .brand span { color: #a9b9bd; font-size: .86rem; }
+.sidebar-collapsed .brand div, .sidebar-collapsed nav span { display: none; }
+.collapse-button {
+  border: 1px solid rgba(255, 255, 255, .16);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .08);
+  color: #f8f3e7;
+  cursor: pointer;
+  display: grid;
+  margin: 0 0 14px;
+  padding: 8px;
+  place-items: center;
+  width: 100%;
+}
 .sidebar nav { display: grid; gap: 8px; }
 .sidebar button {
   border: 0;
@@ -113,8 +128,10 @@ code, pre { font-family: "JetBrains Mono", monospace; }
   font-size: .82rem;
 }
 .table-caption { color: var(--muted); margin-bottom: 8px; font-size: .9rem; }
-.table-wrap { max-height: 720px; overflow: auto; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
-.data-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .86rem; user-select: text; }
+.table-wrap { max-height: 720px; overflow: auto; border: 1px solid var(--line); border-radius: 16px; background: var(--card); max-width: 100%; }
+.table-wrap.short { max-height: 430px; }
+.data-table { width: max-content; min-width: 100%; table-layout: auto; border-collapse: separate; border-spacing: 0; font-size: .86rem; user-select: text; }
+.data-table.compact { font-size: .81rem; }
 .data-table th {
   position: sticky;
   top: 0;
@@ -122,7 +139,9 @@ code, pre { font-family: "JetBrains Mono", monospace; }
   color: #fff8e7;
   text-align: left;
   padding: 10px 12px;
-  white-space: nowrap;
+  min-width: 78px;
+  max-width: 160px;
+  white-space: normal;
   z-index: 1;
 }
 .sort-header {
@@ -138,9 +157,27 @@ code, pre { font-family: "JetBrains Mono", monospace; }
   text-align: left;
 }
 .sort-header span { color: #facc15; }
-.data-table td { padding: 9px 12px; border-top: 1px solid #eadfc7; white-space: nowrap; }
+.sort-header .header-text {
+  color: inherit;
+  display: inline-block;
+  max-width: 120px;
+  overflow-wrap: anywhere;
+}
+.data-table td { max-width: 240px; overflow: hidden; padding: 9px 12px; border-top: 1px solid #eadfc7; text-overflow: ellipsis; white-space: nowrap; }
 .data-table tbody tr { cursor: pointer; }
 .data-table tbody tr:hover td { background: #f4ead5; }
+.link-button {
+  background: transparent;
+  border: 0;
+  color: #1d4ed8;
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.link-button:hover { color: #0f766e; }
+.path-link { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 pre {
   max-height: 760px;
   overflow: auto;
@@ -150,6 +187,8 @@ pre {
   border-radius: 16px;
   font-size: .84rem;
   line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .split { display: grid; grid-template-columns: minmax(300px, .75fr) minmax(0, 1.25fr); gap: 18px; }
 .log-list { display: grid; gap: 8px; max-height: 680px; overflow: auto; }
@@ -166,6 +205,7 @@ pre {
   cursor: pointer;
   font-weight: 800;
 }
+.command-card button:hover, .secondary-button:hover { filter: brightness(1.12); transform: translateY(-1px); }
 .secondary-button { white-space: nowrap; }
 .command-card.danger button { background: #991b1b; }
 .command-card label { display: grid; gap: 5px; color: var(--muted); }
@@ -184,7 +224,9 @@ pre {
 @media (max-width: 980px) {
   .app-shell { grid-template-columns: 1fr; }
   .sidebar { position: relative; height: auto; }
+  .app-shell.sidebar-collapsed { grid-template-columns: 1fr; }
   .sidebar nav { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+  .sidebar-collapsed .brand div, .sidebar-collapsed nav span { display: inline; }
   .topbar, .grid.detail-layout, .split { grid-template-columns: 1fr; display: grid; }
   .project-pill { max-width: 100%; }
 }

@@ -6,17 +6,22 @@ import {
   type ColumnDef,
   type SortingState
 } from "@tanstack/react-table";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type MouseEvent } from "react";
 import type { Row } from "../api/types";
+import type { Navigate } from "../navigation";
+import { openProjectFile } from "../navigation";
 
 interface Props {
   rows: Row[];
   columns?: string[];
   onSelect?: (row: Row) => void;
+  onCellClick?: (row: Row, column: string) => boolean | void;
+  navigate?: Navigate;
   maxRows?: number;
+  compact?: boolean;
 }
 
-export function DataTable({ rows, columns, onSelect, maxRows = 500 }: Props) {
+export function DataTable({ rows, columns, onSelect, onCellClick, navigate, maxRows = 500, compact = false }: Props) {
   const columnKey = columns?.join("\u0000") ?? "";
   const inferred = useMemo(() => columns ?? inferColumns(rows), [columnKey, rows]);
   const shown = useMemo(() => rows.slice(0, maxRows), [rows, maxRows]);
@@ -46,14 +51,14 @@ export function DataTable({ rows, columns, onSelect, maxRows = 500 }: Props) {
         Showing {shown.length.toLocaleString()} of {rows.length.toLocaleString()} rows. Text is selectable; click a row for details.
       </div>
       <div className="table-wrap">
-        <table className="data-table">
+        <table className={`data-table ${compact ? "compact" : ""}`}>
           <thead>
             {table.getHeaderGroups().map((group) => (
               <tr key={group.id}>
                 {group.headers.map((header) => (
                   <th key={header.id}>
                     <button className="sort-header" onClick={header.column.getToggleSortingHandler()}>
-                      {flexRender(header.column.columnDef.header, header.getContext())}
+                      <span className="header-text" title={String(header.column.columnDef.header ?? "")}>{flexRender(header.column.columnDef.header, header.getContext())}</span>
                       <span>{sortMarker(header.column.getIsSorted())}</span>
                     </button>
                   </th>
@@ -65,7 +70,9 @@ export function DataTable({ rows, columns, onSelect, maxRows = 500 }: Props) {
             {table.getRowModel().rows.map((row) => (
               <tr key={row.id} onClick={() => onSelect?.(row.original)}>
                 {row.getVisibleCells().map((cell) => (
-                  <td key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>
+                  <td key={cell.id} onClick={(event) => handleCellClick(event, row.original, cell.column.id, onCellClick)}>
+                    {renderCell(row.original, cell.column.id, cell.getValue(), navigate)}
+                  </td>
                 ))}
               </tr>
             ))}
@@ -108,7 +115,40 @@ function formatCell(value: unknown): string {
 }
 
 function sortMarker(direction: false | "asc" | "desc"): string {
-  if (direction === "asc") return " up";
-  if (direction === "desc") return " down";
-  return "";
+  if (direction === "asc") return "↑";
+  if (direction === "desc") return "↓";
+  return "↕";
+}
+
+function handleCellClick(
+  event: MouseEvent<HTMLTableCellElement>,
+  row: Row,
+  column: string,
+  onCellClick?: (row: Row, column: string) => boolean | void,
+) {
+  const handled = onCellClick?.(row, column);
+  if (handled) event.stopPropagation();
+}
+
+function renderCell(row: Row, column: string, value: unknown, navigate?: Navigate) {
+  const text = formatCell(value);
+  if (!text) return "";
+  if (column === "run_id" && navigate) return <button className="link-button" onClick={(event) => { event.stopPropagation(); navigate("runs", { runId: text }); }}>{text}</button>;
+  if (column === "attempt_id" && navigate) return <button className="link-button" onClick={(event) => { event.stopPropagation(); navigate("attempts", { attemptId: text }); }}>{text}</button>;
+  if ((column === "plan_id" || column === "plan" || column === "latest_plan_id") && navigate) return <button className="link-button" onClick={(event) => { event.stopPropagation(); navigate("plans", { planId: text }); }}>{text}</button>;
+  if ((column === "resource_model_id" || column === "latest_resource_model_id") && navigate) return <button className="link-button" onClick={(event) => { event.stopPropagation(); navigate("resources", { resourceModelId: text }); }}>{text}</button>;
+  if (isPathColumn(column, text)) {
+    return <button className="link-button path-link" onClick={(event) => { event.stopPropagation(); openProjectFile(text); }}>{shortPath(text)}</button>;
+  }
+  return text;
+}
+
+function isPathColumn(column: string, value: string): boolean {
+  return column.endsWith("_path") || column === "path" || value.includes("/logs/") || value.includes("/resource_models/");
+}
+
+function shortPath(path: string): string {
+  const parts = path.split("/");
+  if (parts.length <= 3) return path;
+  return `.../${parts.slice(-3).join("/")}`;
 }

@@ -3,8 +3,9 @@ import { api } from "../api/client";
 import { DataTable } from "../components/DataTable";
 import { StatCard } from "../components/StatCard";
 import { StatusChart } from "../components/StatusChart";
+import type { Navigate } from "../navigation";
 
-export function OverviewPage() {
+export function OverviewPage({ navigate }: { navigate?: Navigate }) {
   const overview = useQuery({ queryKey: ["overview"], queryFn: api.overview });
   const data = overview.data;
   return (
@@ -30,8 +31,8 @@ export function OverviewPage() {
         <article className="card"><h3>Attempt status</h3><StatusChart counts={data?.attempt_status_counts ?? {}} /></article>
       </div>
       <div className="grid two">
-        <article className="card"><h3>Recent failed attempts</h3><DataTable rows={data?.recent_failed_attempts ?? []} /></article>
-        <article className="card"><h3>Recent dashboard commands</h3><DataTable rows={data?.recent_commands ?? []} /></article>
+        <article className="card"><h3>Recent failed attempts</h3><DataTable rows={data?.recent_failed_attempts ?? []} navigate={navigate} /></article>
+        <article className="card"><h3>Recent dashboard commands</h3><DataTable rows={data?.recent_commands ?? []} navigate={navigate} /></article>
       </div>
     </section>
   );

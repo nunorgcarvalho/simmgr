@@ -5,8 +5,9 @@ import { api } from "../api/client";
 import type { Row } from "../api/types";
 import { DataTable } from "../components/DataTable";
 import { JsonBlock } from "../components/JsonBlock";
+import type { Navigate } from "../navigation";
 
-export function ResourcesPage() {
+export function ResourcesPage({ initialResourceModelId: _initialResourceModelId, navigate }: { initialResourceModelId?: string; navigate?: Navigate }) {
   const [selected, setSelected] = useState<Row | null>(null);
   const models = useQuery({ queryKey: ["resourceModels"], queryFn: api.resourceModels });
   const diagnostics = useQuery({ queryKey: ["resourceDiagnostics"], queryFn: api.resourceDiagnostics });
@@ -25,9 +26,9 @@ export function ResourcesPage() {
         <article className="card"><h3>Runtime prediction</h3><ResourceScatter data={diag} x="runtimePred" y="runtimeObs" /></article>
         <article className="card"><h3>RAM prediction</h3><ResourceScatter data={diag} x="ramPred" y="ramObs" /></article>
       </div>
-      <article className="card"><h3>Resource models</h3><DataTable rows={models.data?.rows ?? []} onSelect={setSelected} /></article>
+      <article className="card"><h3>Resource models</h3><DataTable rows={models.data?.rows ?? []} onSelect={setSelected} navigate={navigate} /></article>
       <article className="card"><h3>Model JSON</h3><JsonBlock value={model.data} fallback="Select a model." maxChars={8000} /></article>
-      <article className="card"><h3>Diagnostics</h3><DataTable rows={diagnostics.data?.rows ?? []} /></article>
+      <article className="card"><h3>Diagnostics</h3><DataTable rows={diagnostics.data?.rows ?? []} navigate={navigate} /></article>
     </section>
   );
 }
