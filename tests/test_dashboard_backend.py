@@ -50,6 +50,9 @@ def test_fastapi_dashboard_core_endpoints(tmp_path: Path) -> None:
     plans = client.get("/api/plans")
     assert plans["status"] == 200
     assert plans["json"]["rows"][0]["plan_id"] == "plan_001"
+    docs = client.get("/api/project-docs")
+    assert docs["status"] == 200
+    assert any(row["name"].endswith(".md") for row in docs["json"]["rows"])
 
 
 def test_fastapi_dashboard_logs_and_commands(tmp_path: Path) -> None:

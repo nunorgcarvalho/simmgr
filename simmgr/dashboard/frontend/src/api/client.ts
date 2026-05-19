@@ -40,6 +40,8 @@ export const api = {
   resourceDiagnostics: () => request<{ rows: Row[] }>("/resources/diagnostics"),
   logs: (search = "") => request<{ rows: Row[] }>(`/logs${query({ search })}`),
   readLog: (body: Row) => request<{ path: string; text: string }>("/logs/read", { method: "POST", body: JSON.stringify(body) }),
+  docs: () => request<{ rows: Row[] }>("/project-docs"),
+  doc: (name: string) => request<{ name: string; markdown: string }>(`/project-docs/${encodeURIComponent(name)}`),
   commands: () => request<{ rows: CommandRecord[] }>("/commands"),
   command: (name: string, body: Row = {}) => request<CommandRecord>(`/commands/${name}`, { method: "POST", body: JSON.stringify(body) })
 };

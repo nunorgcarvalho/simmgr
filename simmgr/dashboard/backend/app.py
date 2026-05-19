@@ -8,7 +8,7 @@ from fastapi.responses import HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from .context import DashboardContext
-from .routes import commands, logs, manifests, overview, plans, project, registry, resources
+from .routes import commands, docs, logs, manifests, overview, plans, project, registry, resources
 
 
 def create_app(project_config: str | Path | None = None, global_config: str | Path | None = None) -> FastAPI:
@@ -32,6 +32,7 @@ def create_app(project_config: str | Path | None = None, global_config: str | Pa
         resources.router,
         logs.router,
         commands.router,
+        docs.router,
     ]:
         api_app.include_router(router)
     api_app.state.dashboard_context = context
