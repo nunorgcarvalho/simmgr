@@ -12,7 +12,7 @@ export function RunsPage({ initialRunId, navigate }: { initialRunId?: string; na
   const [detailInput, setDetailInput] = useState(initialRunId ?? "");
   const [detailId, setDetailId] = useState(initialRunId ?? "");
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [paramFilters, setParamFilters] = useState<Record<string, { min?: string; max?: string; values?: string[] }>>({});
+  const [paramFilters, setParamFilters] = useState<Record<string, RunFilterValue>>({});
   const [selectedAttempt, setSelectedAttempt] = useState<Row | null>(null);
   const runs = useQuery({ queryKey: ["runs", status, search], queryFn: () => api.runs({ status, search, limit: 1000 }) });
   const detail = useQuery({
@@ -113,7 +113,7 @@ export function RunsPage({ initialRunId, navigate }: { initialRunId?: string; na
                   row={selectedRun}
                   columns={["run_id", "status", "param_set_id", "replicate", "attempt_count", "best_attempt_id", "first_manifest_id", "last_manifest_id", "updated_at"]}
                 />
-                <DetailCard title="Parameters" row={selectedRun} columns={Object.keys(selectedRun ?? {}).filter((key) => key.startsWith("params."))} />
+                <DetailCard title="Parameters" row={selectedRun} columns={Object.keys(selectedRun ?? {}).filter((key) => key.startsWith("params."))} labelForKey={displayParamName} />
                 {selectedAttempt && (
                   <>
                     <DetailCard
@@ -157,39 +157,74 @@ function parameterFilterColumns(rows: Row[]): FilterColumn[] {
   });
 }
 
-function applyRunFilters(rows: Row[], columns: FilterColumn[], filters: Record<string, { min?: string; max?: string; values?: string[] }>): Row[] {
+interface RunFilterValue {
+  exact?: string;
+  min?: string;
+  max?: string;
+  values?: string[];
+  range?: boolean;
+  dropdown?: boolean;
+}
+
+function applyRunFilters(rows: Row[], columns: FilterColumn[], filters: Record<string, RunFilterValue>): Row[] {
   return rows.filter((row) => columns.every((column) => {
     const filter = filters[column.key] ?? {};
     const value = row[column.key];
     if (column.kind === "numeric") {
       const numeric = Number(value);
-      if (filter.min && numeric < Number(filter.min)) return false;
-      if (filter.max && numeric > Number(filter.max)) return false;
+      if (filter.range) {
+        if (filter.min && numeric < Number(filter.min)) return false;
+        if (filter.max && numeric > Number(filter.max)) return false;
+        return true;
+      }
+      if (filter.exact && String(value) !== filter.exact) return false;
       return true;
     }
-    if (filter.values?.length) return filter.values.includes(String(value));
+    if (filter.dropdown) {
+      if (filter.values?.length) return filter.values.includes(String(value));
+      return true;
+    }
+    if (filter.exact && String(value) !== filter.exact) return false;
     return true;
   }));
 }
 
-function ParameterFilter({ column, value, onChange }: { column: FilterColumn; value: { min?: string; max?: string; values?: string[] }; onChange: (value: { min?: string; max?: string; values?: string[] }) => void }) {
+function ParameterFilter({ column, value, onChange }: { column: FilterColumn; value: RunFilterValue; onChange: (value: RunFilterValue) => void }) {
   if (column.kind === "numeric") {
     return (
-      <label>
-        {column.key}
-        <div className="range-inputs">
-          <input value={value.min ?? ""} onChange={(event) => onChange({ ...value, min: event.target.value })} placeholder="min" />
-          <input value={value.max ?? ""} onChange={(event) => onChange({ ...value, max: event.target.value })} placeholder="max" />
+      <div className="parameter-filter-row">
+        <label>{displayParamName(column.key)}</label>
+        <div className="filter-control">
+          {value.range ? (
+            <div className="range-inputs">
+              <input value={value.min ?? ""} onChange={(event) => onChange({ ...value, min: event.target.value })} placeholder="min" />
+              <input value={value.max ?? ""} onChange={(event) => onChange({ ...value, max: event.target.value })} placeholder="max" />
+            </div>
+          ) : (
+            <input value={value.exact ?? ""} onChange={(event) => onChange({ ...value, exact: event.target.value })} placeholder="exact match" />
+          )}
+          <label className="inline-filter"><input type="checkbox" checked={Boolean(value.range)} onChange={(event) => onChange({ ...value, range: event.target.checked })} /> Range</label>
         </div>
-      </label>
+      </div>
     );
   }
   return (
-    <label>
-      {column.key}
-      <select multiple value={value.values ?? []} onChange={(event) => onChange({ ...value, values: [...event.target.selectedOptions].map((option) => option.value) })}>
-        {column.values.map((item) => <option key={item} value={item}>{item}</option>)}
-      </select>
-    </label>
+    <div className="parameter-filter-row">
+      <label>{displayParamName(column.key)}</label>
+      <div className="filter-control">
+        {value.dropdown ? (
+          <select multiple value={value.values ?? []} onChange={(event) => onChange({ ...value, values: [...event.target.selectedOptions].map((option) => option.value) })}>
+            {column.values.map((item) => <option key={item} value={item}>{item}</option>)}
+          </select>
+        ) : (
+          <input value={value.exact ?? ""} onChange={(event) => onChange({ ...value, exact: event.target.value })} placeholder="exact match" />
+        )}
+        <label className="inline-filter"><input type="checkbox" checked={Boolean(value.dropdown)} onChange={(event) => onChange({ ...value, dropdown: event.target.checked })} /> Dropdown</label>
+      </div>
+    </div>
   );
+}
+
+function displayParamName(key: string): string {
+  return key.startsWith("params.") ? key.slice("params.".length) : key;
 }

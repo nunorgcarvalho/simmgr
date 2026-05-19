@@ -4,9 +4,10 @@ interface Props {
   title: string;
   row?: Row | null;
   columns?: string[];
+  labelForKey?: (key: string) => string;
 }
 
-export function DetailCard({ title, row, columns }: Props) {
+export function DetailCard({ title, row, columns, labelForKey = (key) => key }: Props) {
   const entries = row ? visibleEntries(row, columns) : [];
   return (
     <div className="detail-card">
@@ -17,7 +18,7 @@ export function DetailCard({ title, row, columns }: Props) {
         <dl>
           {entries.map(([key, value]) => (
             <div key={key}>
-              <dt>{key}</dt>
+              <dt>{labelForKey(key)}</dt>
               <dd title={formatValue(value)}>{formatValue(value)}</dd>
             </div>
           ))}
