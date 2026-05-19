@@ -4,7 +4,7 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from .context import DashboardContext
@@ -38,10 +38,19 @@ def create_app(project_config: str | Path | None = None, global_config: str | Pa
     app.mount("/api", api_app)
     dist = Path(__file__).resolve().parents[1] / "frontend" / "dist"
     if dist.exists():
-        app.mount("/", StaticFiles(directory=dist, html=True), name="frontend")
+        app.mount("/", NoCacheStaticFiles(directory=dist, html=True), name="frontend")
     else:
         app.get("/", response_class=HTMLResponse)(_missing_frontend_page)
     return app
+
+
+class NoCacheStaticFiles(StaticFiles):
+    async def get_response(self, path: str, scope) -> Response:
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Expires"] = "0"
+        return response
 
 
 def launch_dashboard(
