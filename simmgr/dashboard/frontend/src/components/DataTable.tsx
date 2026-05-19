@@ -19,9 +19,11 @@ interface Props {
   navigate?: Navigate;
   maxRows?: number;
   compact?: boolean;
+  wrapClassName?: string;
+  disableAutoLinksFor?: string[];
 }
 
-export function DataTable({ rows, columns, onSelect, onCellClick, navigate, maxRows = 500, compact = false }: Props) {
+export function DataTable({ rows, columns, onSelect, onCellClick, navigate, maxRows = 500, compact = false, wrapClassName = "", disableAutoLinksFor = [] }: Props) {
   const columnKey = columns?.join("\u0000") ?? "";
   const inferred = useMemo(() => columns ?? inferColumns(rows), [columnKey, rows]);
   const shown = useMemo(() => rows.slice(0, maxRows), [rows, maxRows]);
@@ -50,7 +52,7 @@ export function DataTable({ rows, columns, onSelect, onCellClick, navigate, maxR
       <div className="table-caption">
         Showing {shown.length.toLocaleString()} of {rows.length.toLocaleString()} rows. Text is selectable; click a row for details.
       </div>
-      <div className="table-wrap">
+      <div className={`table-wrap ${wrapClassName}`}>
         <table className={`data-table ${compact ? "compact" : ""}`}>
           <thead>
             {table.getHeaderGroups().map((group) => (
@@ -71,7 +73,7 @@ export function DataTable({ rows, columns, onSelect, onCellClick, navigate, maxR
               <tr key={row.id} onClick={() => onSelect?.(row.original)}>
                 {row.getVisibleCells().map((cell) => (
                   <td key={cell.id} onClick={(event) => handleCellClick(event, row.original, cell.column.id, onCellClick)}>
-                    {renderCell(row.original, cell.column.id, cell.getValue(), navigate)}
+                    {renderCell(row.original, cell.column.id, cell.getValue(), navigate, disableAutoLinksFor)}
                   </td>
                 ))}
               </tr>
@@ -130,9 +132,10 @@ function handleCellClick(
   if (handled) event.stopPropagation();
 }
 
-function renderCell(row: Row, column: string, value: unknown, navigate?: Navigate) {
+function renderCell(row: Row, column: string, value: unknown, navigate?: Navigate, disableAutoLinksFor: string[] = []) {
   const text = formatCell(value);
   if (!text) return "";
+  if (disableAutoLinksFor.includes(column)) return text;
   if (column === "run_id" && navigate) return <button className="link-button" onClick={(event) => { event.stopPropagation(); navigate("runs", { runId: text }); }}>{text}</button>;
   if (column === "attempt_id" && navigate) return <button className="link-button" onClick={(event) => { event.stopPropagation(); navigate("attempts", { attemptId: text }); }}>{text}</button>;
   if ((column === "plan_id" || column === "plan" || column === "latest_plan_id") && navigate) return <button className="link-button" onClick={(event) => { event.stopPropagation(); navigate("plans", { planId: text }); }}>{text}</button>;

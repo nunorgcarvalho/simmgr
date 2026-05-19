@@ -4,6 +4,7 @@ import { api } from "../api/client";
 import type { Row } from "../api/types";
 import { DataTable } from "../components/DataTable";
 import { DetailCard } from "../components/DetailCard";
+import { openProjectFile } from "../navigation";
 import type { Navigate } from "../navigation";
 
 export function AttemptsPage({ initialAttemptId, initialRunId, navigate }: { initialAttemptId?: string; initialRunId?: string; navigate?: Navigate }) {
@@ -33,7 +34,20 @@ export function AttemptsPage({ initialAttemptId, initialRunId, navigate }: { ini
         <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search attempt, run, plan, group, Slurm IDs..." />
       </div>
       <div className="grid detail-layout">
-        <article className="card"><DataTable rows={attempts.data?.rows ?? []} onSelect={(row) => loadAttempt(String(row.attempt_id ?? ""))} navigate={navigate} maxRows={1000} /></article>
+        <article className="card"><DataTable
+          rows={attempts.data?.rows ?? []}
+          onSelect={(row) => loadAttempt(String(row.attempt_id ?? ""))}
+          navigate={navigate}
+          maxRows={1000}
+          disableAutoLinksFor={["run_id"]}
+          onCellClick={(row, column) => {
+            if (column === "run_id") {
+              setSearch(String(row.run_id ?? ""));
+              return true;
+            }
+            return false;
+          }}
+        /></article>
         <aside className="card sticky-detail">
           <h3>Attempt detail</h3>
           <div className="detail-lookup">
@@ -58,6 +72,8 @@ export function AttemptsPage({ initialAttemptId, initialRunId, navigate }: { ini
                   row={detail.data}
                   columns={["attempt_id", "status", "run_id", "plan_id", "group_id", "array_id", "slurm_job_id", "attempt", "exit_reason"]}
                 />
+                {Boolean(detail.data.run_id) && <button className="secondary-button" onClick={() => navigate?.("runs", { runId: String(detail.data?.run_id) })}>Open run</button>}
+                {Boolean(detail.data.attempt_log_path) && <button className="secondary-button" onClick={() => openProjectFile(String(detail.data?.attempt_log_path))}>Attempt log</button>}
                 <DetailCard
                   title="Resources"
                   row={detail.data}

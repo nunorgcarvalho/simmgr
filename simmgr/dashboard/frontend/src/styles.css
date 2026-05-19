@@ -97,6 +97,7 @@ code, pre { font-family: "JetBrains Mono", monospace; }
 .grid { display: grid; gap: 18px; }
 .grid.two { grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); }
 .grid.detail-layout { grid-template-columns: minmax(0, 1.6fr) minmax(360px, .8fr); align-items: start; }
+.stack { display: grid; gap: 18px; min-width: 0; }
 .sticky-detail { position: sticky; top: 18px; }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .toolbar input, .toolbar select, .command-card input, .command-card select, .detail-input {
@@ -107,6 +108,24 @@ code, pre { font-family: "JetBrains Mono", monospace; }
   min-width: 220px;
 }
 .detail-input { width: 100%; }
+.filter-panel {
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  margin: 14px 0;
+  padding: 14px;
+}
+.filter-panel label { color: var(--muted); display: grid; gap: 6px; font-size: .86rem; font-weight: 800; }
+.filter-panel input, .filter-panel select {
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 8px 10px;
+  background: #fffdf7;
+}
+.filter-panel select[multiple] { min-height: 76px; }
+.range-inputs { display: grid; gap: 8px; grid-template-columns: 1fr 1fr; }
 .detail-lookup { display: flex; gap: 8px; margin-bottom: 12px; }
 .detail-lookup .detail-input { min-width: 0; }
 .detail-stack { display: grid; gap: 14px; }
