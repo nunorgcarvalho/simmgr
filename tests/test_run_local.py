@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import sys
 import textwrap
 from pathlib import Path
@@ -24,7 +25,10 @@ _FAKE_SIMULATOR = textwrap.dedent(
         d = Path(a.population_dir); d.mkdir(parents=True, exist_ok=True)
         with (d / "population.pkl").open("wb") as f:
             pickle.dump({"seed": a.seed, "params": a.params_json}, f)
-        (d / "truth.json").write_text(json.dumps({"population_id": a.population_id}))
+        params = json.loads(a.params_json)
+        (d / "truth.json").write_text(json.dumps(
+            {"population_id": a.population_id, "N": params.get("N", 10),
+             "M": params.get("M"), "dgp_mode": params.get("dgp_mode", "stylized")}))
     else:
         d = Path(a.output_dir); d.mkdir(parents=True, exist_ok=True)
         (d / "phenotype.tsv").write_text("iid\\ty\\n0\\t0.0\\n")
@@ -113,6 +117,31 @@ def test_changing_a_population_param_generates_a_new_population(tmp_path) -> Non
     second = run_local(config, _spec(tmp_path, "s2", [0.5], num_variants=2000))
     assert first["populations"][0]["population_id"] != second["populations"][0]["population_id"]
     assert second["populations"][0]["status"] == "generated"
+
+
+def test_generation_manifest_is_emitted(tmp_path) -> None:
+    config = _setup(tmp_path)
+    summary = run_local(config, _spec(tmp_path, "s", [0.2, 0.5]))
+    assert "generation_manifest" in summary
+    manifest = json.loads(Path(summary["generation_manifest"]).read_text())
+
+    assert len(manifest["populations"]) == 1
+    pop = manifest["populations"][0]
+    assert pop["paradigm"] == "B"
+    assert pop["pop_alias"].startswith("simB")
+    assert pop["N"] == 100
+    assert pop["population_pkl"] is not None
+    assert pop["sample_list"] is not None  # SIM_<population_id>.txt emitted with N IIDs
+    assert Path(pop["sample_list"]).read_text().count("\n") == 100
+    # bundle-dependent pointers absent on a pre-bundle run -> null, not a crash
+    assert pop["genotypes"] is None
+    assert pop["ibd_pairs_tsv"] is None
+
+    assert len(pop["trait_runs"]) == 2
+    tr = pop["trait_runs"][0]
+    assert tr["replicate"] == 1
+    assert tr["trait_param_hash"].startswith("t_")
+    assert tr["pheno_tsv"] is not None and tr["trait_truth_json"] is not None
 
 
 def test_dry_run_plans_without_executing(tmp_path) -> None:

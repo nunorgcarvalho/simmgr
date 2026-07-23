@@ -51,6 +51,11 @@ import yaml
 from . import population_store as ps
 from .canonicalize import canonical_json
 from .config import configured_path, load_project_config
+from .generation_manifest import (
+    build_generation_manifest,
+    write_generation_manifest,
+    write_sample_lists,
+)
 from .ids import population_id as make_population_id
 from .ids import population_seed as make_population_seed
 from .ids import trait_param_set_id as make_trait_param_set_id
@@ -108,6 +113,11 @@ def run_local(
             record["status"] = "succeeded" if code == 0 else "failed"
             record["exit_code"] = code
         summary["trait_runs"].append(record)
+
+    if not dry_run:
+        manifest = build_generation_manifest(config, summary)
+        write_sample_lists(config, manifest)  # also fills each population's sample_list field
+        summary["generation_manifest"] = str(write_generation_manifest(config, manifest))
 
     return summary
 
@@ -252,4 +262,6 @@ def format_summary(summary: dict[str, Any]) -> str:
     for t in summary["trait_runs"]:
         status = t["status"]
         lines.append(f"    [{status:9s}] {t['trait_run_id']}  (pop={t['population_name']})")
+    if summary.get("generation_manifest"):
+        lines.append(f"  generation manifest: {summary['generation_manifest']}")
     return "\n".join(lines) + "\n"
