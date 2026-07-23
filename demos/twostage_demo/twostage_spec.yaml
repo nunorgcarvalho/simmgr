@@ -1,0 +1,30 @@
+# Two-stage local spec (Phase-0 vertical slice).
+#
+# One neutral stylized population; a small h2 sweep of trait runs expands over it. The whole
+# point of the slice: changing a trait param (h2) reruns only the trait stage, while the
+# single population is built once and REUSED across every trait run.
+#
+# NOTE: this is a provisional Phase-0 shape. The full nested two-stage grid (population grids,
+# trait-parameters-at-the-population-level for AM/VT, richer expansion) is Phase 1 and will
+# firm up as the DGP settles.
+
+populations:
+  - name: neutral_small
+    params:
+      dgp_mode: stylized
+      N: 800
+      M: 1500
+      generations: 1
+      keep_past_generations: 1
+
+traits:
+  - name: h2_sweep
+    over: [neutral_small]
+    defaults:
+      trait_name: y
+      r: 0.1
+      var_A_par_frac: 0.25
+    grid:
+      h2: [0.2, 0.5, 0.8]
+      m_causal: [300]
+    replicates: 1

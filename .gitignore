@@ -14,6 +14,20 @@ demos/popstat_demo_project/logs/
 demos/popstat_demo_project/outputs/
 demos/popstat_demo_project/resource_models/
 
+# Two-stage local-runner demo: track the source (simulator + config + spec), ignore the
+# generated artifacts (the pickled population is large; outputs/logs are reproducible).
+!demos/twostage_simulator.py
+!demos/twostage_demo/
+!demos/twostage_demo/project_config.yaml
+!demos/twostage_demo/twostage_spec.yaml
+demos/twostage_demo/populations/
+demos/twostage_demo/outputs/
+demos/twostage_demo/logs/
+demos/twostage_demo/registry/
+demos/twostage_demo/state/
+demos/twostage_demo/plans/
+demos/twostage_demo/manifests/
+
 
 
 # Byte-compiled / optimized / DLL files

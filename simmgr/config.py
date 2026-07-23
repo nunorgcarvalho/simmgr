@@ -45,6 +45,7 @@ DEFAULT_GLOBAL_CONFIG: dict[str, Any] = {
         "plans_dir": "plans",
         "logs_dir": "logs",
         "outputs_dir": "outputs",
+        "populations_dir": "populations",
         "pilot_sets_dir": "pilot_sets",
         "resource_models_dir": "resource_models",
         "state_dir": "state",

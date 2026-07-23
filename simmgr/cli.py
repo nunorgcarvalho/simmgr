@@ -12,6 +12,7 @@ from .plan_jobs import plan_jobs
 from .query_runs import query_runs, should_print_status_summary, status_summary_text
 from .resources import learn_resources
 from .run_group import run_group
+from .run_local import format_summary, run_local
 from .run_one import run_one
 from .submit_jobs import submit_jobs
 from .suggest_pilot import suggest_pilot
@@ -76,6 +77,12 @@ def main(argv: list[str] | None = None) -> int:
     one.add_argument("--global-config")
     one.add_argument("--attempt-id", required=True)
 
+    local = sub.add_parser("run-local")
+    _project_args(local)
+    local.add_argument("--spec", required=True)
+    local.add_argument("--force", action="store_true", help="regenerate populations even if already saved")
+    local.add_argument("--dry-run", action="store_true", help="plan populations + trait runs without executing")
+
     collect = sub.add_parser("collect-status")
     _project_args(collect)
     collect.add_argument("--plan")
@@ -131,6 +138,9 @@ def main(argv: list[str] | None = None) -> int:
         return run_group(args.project_config, args.plan_id, args.group_id, args.array_id, args.array_task_index, args.global_config)
     elif args.command == "run-one":
         return run_one(args.project_config, args.attempt_id, args.global_config)
+    elif args.command == "run-local":
+        summary = run_local(args.project_config, args.spec, args.force, args.dry_run, args.global_config)
+        print(format_summary(summary), end="")
     elif args.command == "collect-status":
         print(collect_status(args.project_config, args.plan, args.attempt, args.global_config))
     elif args.command == "export-registry":
