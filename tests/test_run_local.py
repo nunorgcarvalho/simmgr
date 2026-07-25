@@ -131,8 +131,12 @@ def test_generation_manifest_is_emitted(tmp_path) -> None:
     assert pop["pop_alias"].startswith("simB")
     assert pop["N"] == 100
     assert pop["population_pkl"] is not None
-    assert pop["sample_list"] is not None  # SIM_<population_id>.txt emitted with N IIDs
-    assert Path(pop["sample_list"]).read_text().count("\n") == 100
+    # sample_list: 2-column headerless FID<TAB>IID (h2est reads IID from column 2)
+    sample_lines = Path(pop["sample_list"]).read_text().splitlines()
+    assert len(sample_lines) == 100
+    alias = pop["pop_alias"]
+    assert sample_lines[0] == f"{alias}\t{alias}_1"
+    assert all(line.split("\t") == [alias, f"{alias}_{i}"] for i, line in enumerate(sample_lines, start=1))
     # bundle-dependent pointers absent on a pre-bundle run -> null, not a crash
     assert pop["genotypes"] is None
     assert pop["ibd_pairs_tsv"] is None

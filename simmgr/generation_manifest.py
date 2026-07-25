@@ -98,7 +98,8 @@ def _genotypes_entry(pop_dir: Path) -> dict[str, Any] | None:
     if not geno_dir.is_dir():
         return None
     chr_values = sorted(int(p.stem[3:]) for p in geno_dir.glob("chr*.pgen") if p.stem[3:].isdigit())
-    return {"dir": str(geno_dir), "prefix": "chr", "suffix": ".pgen", "chr_values": chr_values}
+    # Field names match h2est's geno_source registration: {dir, chr_values, file_prefix, file_suffix}.
+    return {"dir": str(geno_dir), "chr_values": chr_values, "file_prefix": "chr", "file_suffix": ".pgen"}
 
 
 def _trait_run_entry(tr: dict[str, Any]) -> dict[str, Any]:
@@ -119,8 +120,10 @@ def _trait_run_entry(tr: dict[str, Any]) -> dict[str, Any]:
 
 
 def write_sample_lists(config: dict[str, Any], manifest: dict[str, Any]) -> list[Path]:
-    """Emit SIM_<population_id>.txt (analyzed-cohort IIDs) for each population; simmgr owns
-    IID namespacing (IID = <pop_alias>_<i>). Re-points the population's sample_list field."""
+    """Emit SIM_<population_id>.txt (analyzed-cohort sample list) for each population; simmgr owns
+    IID namespacing. Format is h2est's: 2-column, headerless, tab-separated ``FID<TAB>IID`` with
+    FID=<pop_alias>, IID=<pop_alias>_<i> (matching popstatgensim's .psam), since h2est's readers
+    take the IID from column 2. Re-points the population's sample_list field."""
     written = []
     for pop in manifest["populations"]:
         n = pop.get("N")
@@ -130,7 +133,7 @@ def write_sample_lists(config: dict[str, Any], manifest: dict[str, Any]) -> list
         alias = pop["pop_alias"]
         path = ps.population_dir(config, pid) / f"SIM_{pid}.txt"
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("\n".join(f"{alias}_{i}" for i in range(1, int(n) + 1)) + "\n", encoding="utf-8")
+        path.write_text("\n".join(f"{alias}\t{alias}_{i}" for i in range(1, int(n) + 1)) + "\n", encoding="utf-8")
         pop["sample_list"] = str(path)
         written.append(path)
     return written
