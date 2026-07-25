@@ -86,8 +86,9 @@ def _population_entry(config: dict[str, Any], pop: dict[str, Any], trait_runs: l
         "population_meta_json": _abs_if_exists(pop_dir / ps.POPULATION_META),
         "population_truth_json": _abs_if_exists(pop_dir / ps.POPULATION_TRUTH),
         "genotypes": _genotypes_entry(pop_dir),
-        "variants_tsv": _abs_if_exists(pop_dir / "variants.base.tsv") or _abs_if_exists(pop_dir / "variants.tsv"),
-        "ibd_pairs_tsv": _abs_if_exists(pop_dir / "ibd" / "ibd_pairs.tsv"),
+        "variants_tsv": _abs_if_exists(pop_dir / "variants.tsv") or _abs_if_exists(pop_dir / "variants.base.tsv"),
+        # popstatgensim writes ibd_pairs.tsv at the population-dir root (not an ibd/ subdir).
+        "ibd_pairs_tsv": _abs_if_exists(pop_dir / "ibd_pairs.tsv") or _abs_if_exists(pop_dir / "ibd" / "ibd_pairs.tsv"),
         "sample_list": _abs_if_exists(pop_dir / f"SIM_{pid}.txt"),
         "trait_runs": [_trait_run_entry(tr) for tr in trait_runs],
     }

@@ -176,7 +176,9 @@ def _plan_trait_runs(
                             "replicate": replicate,
                             "trait_run_id": run_id,
                             "seed": make_trait_seed(project_seed, run_id),
-                            "output_dir": configured_path(config, "outputs_dir") / run_id,
+                            # Nested two-level layout: trait runs live under their population,
+                            # matching the agreed bundle structure populations/<id>/traits/<trait_run_id>/.
+                            "output_dir": ps.population_dir(config, pid) / "traits" / run_id,
                         }
                     )
     return out
