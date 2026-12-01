@@ -99,7 +99,13 @@ def main(argv: list[str] | None = None) -> int:
     dashboard.add_argument("--port", type=int, default=8000)
     dashboard.add_argument("--launch-browser", action="store_true")
 
+    from . import sheet_cli
+
+    sheet_cli.add_parser(sub)
+
     args = parser.parse_args(argv)
+    if args.command == "expand-sheet":
+        return sheet_cli.run(args)
     if args.command == "init":
         root = init_project(args.project_root, args.global_config, args.force)
         print(root)
