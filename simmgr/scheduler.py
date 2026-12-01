@@ -25,8 +25,10 @@ The plan directory, ``plans/plan_NNN/``::
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
+import signal
 import sqlite3
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -44,7 +46,7 @@ from .packing import Array, Group, Item, link_arrays, pack_arrays, pack_groups, 
 from .registry import connect, refresh_statuses, row, transaction, update_metadata
 from .retry import RetryRules, decider, non_run_holds
 from .resources import latest_attempts, node_features, predict_nodes
-from .sbatch import SubmissionError, render_script, run_sbatch, sbatch_argv
+from .sbatch import SbatchRejected, SubmissionError, render_script, run_sbatch, sbatch_argv
 from .state import next_number
 from .time_utils import utc_now
 from .tool import ToolHandle, resolve_tool
@@ -344,15 +346,23 @@ def submit_plan(config: dict[str, Any], plan: str | Path | None = None, dry_run:
             print(" ".join(argv))
             result.job_ids[array.array_id] = f"<{array.array_id}>"
             continue
+        # the attempts exist (as 'submitting') before sbatch runs: if this process dies between
+        # sbatch and the bookkeeping, the rows are there for collect to reconcile with Slurm by job
+        # name, instead of a running job nobody recorded
+        _record_attempts(config, plan_id, array, attempt_ids)
         try:
             job_id = run_sbatch(argv)
         except SubmissionError as exc:
+            if isinstance(exc, SbatchRejected):
+                _discard_attempts(config, plan_id, array, attempt_ids)  # nothing was queued
+            # otherwise sbatch may have queued a job whose id we could not read: the 'submitting'
+            # rows stay, and collect looks the job up by name
             result.failed_array, result.error = array.array_id, str(exc)
             submission.append({"array_id": array.array_id, "wave": array.wave, "tasks": len(array.groups),
                                "status": "failed", "error": str(exc), "dependency": ":".join(deps)})
             continue
         result.job_ids[array.array_id] = job_id
-        result.attempts += _record_attempts(config, plan_id, array, job_id, attempt_ids)
+        result.attempts += _confirm_attempts(config, plan_id, array, job_id)
         submission.append({"array_id": array.array_id, "wave": array.wave, "tasks": len(array.groups),
                            "slurm_job_id": job_id, "dependency": ":".join(deps), "status": "submitted"})
     if dry_run:
@@ -383,7 +393,8 @@ def _check_fresh(conn: sqlite3.Connection, nodes_dir: Path, node_ids: Sequence[s
         raise StalePlan("the plan is stale (" + "; ".join(problems[:5]) + (" ..." if len(problems) > 5 else "") + "); make a new plan")
 
 
-def _record_attempts(config: dict[str, Any], plan_id: str, array: Array, job_id: str, attempt_ids: dict[str, str]) -> int:
+def _record_attempts(config: dict[str, Any], plan_id: str, array: Array, attempt_ids: dict[str, str]) -> int:
+    """Insert the array's attempts as ``submitting`` (before ``sbatch`` runs)."""
     now = utc_now()
     count = 0
     with connect(registry_path(config)) as conn, transaction(conn):
@@ -396,10 +407,10 @@ def _record_attempts(config: dict[str, Any], plan_id: str, array: Array, job_id:
                     INSERT INTO attempts(attempt_id, node_id, attempt, status, plan_id, group_id, array_id, slurm_job_id,
                       slurm_array_task_id, allocated_time_minutes, allocated_ram_gb, allocated_cpus, attempt_log_path,
                       created_at, submitted_at, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, NULL, ?)
                     """,
-                    (aid, item.node_id, int(aid.rsplit("_a", 1)[1]), st.SUBMITTED, plan_id, group.group_id, array.array_id,
-                     job_id, str(index), group.time_minutes, float(group.ram_gb), group.cpus, str(log), now, now, now),
+                    (aid, item.node_id, int(aid.rsplit("_a", 1)[1]), st.SUBMITTING, plan_id, group.group_id, array.array_id,
+                     str(index), group.time_minutes, float(group.ram_gb), group.cpus, str(log), now, now),
                 )
                 count += 1
         refresh_statuses(conn, [i.node_id for g in array.groups for i in g.items])
@@ -407,11 +418,62 @@ def _record_attempts(config: dict[str, Any], plan_id: str, array: Array, job_id:
     return count
 
 
+def _confirm_attempts(config: dict[str, Any], plan_id: str, array: Array, job_id: str) -> int:
+    """``sbatch`` returned ``job_id``: the array's ``submitting`` attempts become ``submitted``."""
+    now = utc_now()
+    with connect(registry_path(config)) as conn, transaction(conn):
+        cur = conn.execute(
+            "UPDATE attempts SET status = ?, slurm_job_id = ?, submitted_at = ?, updated_at = ? "
+            "WHERE plan_id = ? AND array_id = ? AND status = ?",
+            (st.SUBMITTED, job_id, now, now, plan_id, array.array_id, st.SUBMITTING),
+        )
+        refresh_statuses(conn, [i.node_id for g in array.groups for i in g.items])
+        update_metadata(conn)
+    return cur.rowcount
+
+
+def _discard_attempts(config: dict[str, Any], plan_id: str, array: Array, attempt_ids: dict[str, str]) -> None:
+    """``sbatch`` refused the array: forget its ``submitting`` attempts, as if never made."""
+    nodes = [i.node_id for g in array.groups for i in g.items]
+    with connect(registry_path(config)) as conn, transaction(conn):
+        conn.execute(
+            f"DELETE FROM attempts WHERE plan_id = ? AND array_id = ? AND status = ? AND attempt_id IN ({','.join('?' for _ in nodes)})",
+            (plan_id, array.array_id, st.SUBMITTING, *[attempt_ids[n] for n in nodes]),
+        )
+        refresh_statuses(conn, nodes)
+        update_metadata(conn)
+
+
 def group_log_path(config: dict[str, Any], plan_id: str, group_id: str) -> Path:
     return configured_path(config, "logs_dir") / "groups" / f"{plan_id}_{group_id}.jsonl"
 
 
 # --- the compute-node side -------------------------------------------------------------
+
+
+@contextlib.contextmanager
+def sigterm_as_exit():
+    """Turn SIGTERM into ``SystemExit(143)`` while the block runs.
+
+    Slurm sends SIGTERM at the time limit, on preemption and on ``scancel``, then SIGKILL
+    ``KillWait`` seconds later (60 s here). Python's default for SIGTERM ends the process without
+    running ``finally`` clauses, which left the node's claim, its work directory and the group log
+    as they were; raising ``SystemExit`` instead lets the runner release the claim, remove the
+    work directory and log the node as terminated. SIGKILL (and the kernel's OOM kill) cannot be
+    caught, and for those the stale-claim rules and ``collect`` still apply.
+    """
+    def handler(signum, frame):
+        raise SystemExit(128 + signum)
+
+    try:
+        previous = signal.signal(signal.SIGTERM, handler)
+    except ValueError:  # not the main thread: nothing to install
+        yield
+        return
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGTERM, previous)
 
 
 def run_plan_task(config: dict[str, Any], plan: str, array_id: str, index: int) -> int:
@@ -431,13 +493,14 @@ def run_plan_task(config: dict[str, Any], plan: str, array_id: str, index: int) 
         "plan_id": plan_dir.name, "group_id": group_id, "array_id": array_id, "array_task_index": int(index),
         "slurm_array_job_id": os.environ.get("SLURM_ARRAY_JOB_ID"), "slurm_job_id": os.environ.get("SLURM_JOB_ID"),
     }
-    result = run_group(
-        configured_path(config, "nodes_dir"), [r["node_id"] for r in members], tool,
-        cache_size=int(config.get("scheduler", {}).get("cache_size", 2)),
-        force={r["node_id"] for r in members if int(r["force"] or 0)},
-        stale_after=float(config.get("scheduler", {}).get("stale_after", 900)),
-        group_log=group_log_path(config, plan_dir.name, group_id), context=context, group_fields=group_fields,
-    )
+    with sigterm_as_exit():
+        result = run_group(
+            configured_path(config, "nodes_dir"), [r["node_id"] for r in members], tool,
+            cache_size=int(config.get("scheduler", {}).get("cache_size", 2)),
+            force={r["node_id"] for r in members if int(r["force"] or 0)},
+            stale_after=float(config.get("scheduler", {}).get("stale_after", 900)),
+            group_log=group_log_path(config, plan_dir.name, group_id), context=context, group_fields=group_fields,
+        )
     for outcome in result.outcomes:
         print(json.dumps(outcome.as_dict(), sort_keys=True))
     return exit_code(result.outcomes)

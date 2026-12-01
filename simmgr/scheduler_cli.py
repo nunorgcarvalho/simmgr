@@ -18,7 +18,8 @@ from .collect import collect
 from .config import load_project_config
 from .frontier import Selection
 from .localrun import run_local
-from .scheduler import StalePlan, make_plan, run_plan_task, run_until_done, submit_plan
+from .controller_lock import ControllerBusy, controller_lock
+from .scheduler import StalePlan, make_plan, run_plan_task, run_until_done, sigterm_as_exit, submit_plan
 
 COMMANDS = ("plan", "submit", "collect", "run", "run-plan-task")
 
@@ -115,7 +116,16 @@ def _report_plan(result) -> None:
 def run(args: argparse.Namespace) -> int:
     config = load_project_config(args.project_config, args.global_config)
     if args.command == "run-plan-task":
-        return run_plan_task(config, args.plan, args.array, args.index)
+        return run_plan_task(config, args.plan, args.array, args.index)  # a compute node: never the controller
+    try:
+        with controller_lock(config, f"simmgr {args.command}"), sigterm_as_exit():
+            return _controller(args, config)
+    except ControllerBusy as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 3
+
+
+def _controller(args: argparse.Namespace, config: dict) -> int:
     if args.command == "collect":
         print(json.dumps(collect(config, args.plan), sort_keys=True))
         return 0

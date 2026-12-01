@@ -29,7 +29,14 @@ ARRAY_INDEX = "$SLURM_ARRAY_TASK_ID"
 
 
 class SubmissionError(RuntimeError):
-    """``sbatch`` failed or printed something that is not a job id."""
+    """``sbatch`` failed or printed something that is not a job id.
+
+    Whether a job may nevertheless exist matters to the caller: see :class:`SbatchRejected`.
+    """
+
+
+class SbatchRejected(SubmissionError):
+    """``sbatch`` exited non-zero or could not be started: no job was queued."""
 
 
 def slurm_time(minutes: int) -> str:
@@ -110,7 +117,7 @@ def run_sbatch(argv: Sequence[str]) -> str:
     try:
         result = subprocess.run(list(argv), check=False, text=True, capture_output=True)
     except FileNotFoundError as exc:
-        raise SubmissionError(f"sbatch not found: {exc}") from exc
+        raise SbatchRejected(f"sbatch not found: {exc}") from exc
     if result.returncode != 0:
-        raise SubmissionError(f"sbatch exited {result.returncode}: {result.stderr.strip()}")
+        raise SbatchRejected(f"sbatch exited {result.returncode}: {result.stderr.strip()}")
     return parse_job_id(result.stdout)
