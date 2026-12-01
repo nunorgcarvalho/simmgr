@@ -77,6 +77,49 @@ def test_two_nested_sets_expand_to_the_expected_studies_and_shared_nodes() -> No
     assert {c["key"] for s in exp.studies for c in s.plan.complete["cohorts"]} == {0, 1}
 
 
+class DerivedTool(fake_tool.FakeTool):
+    """The fake tool, whose completion derives ``population.n_causal`` from ``population.n``."""
+
+    def complete(self, study):
+        out = super().complete(study)
+        pop = out["population"]
+        pop.setdefault("causal_fraction", 0.1)
+        if study.get("population", {}).get("n_causal") is None:
+            pop["n_causal"] = round(pop["n"] * pop["causal_fraction"])
+        return out
+
+
+def test_overrides_apply_to_the_base_as_written_and_derived_values_follow() -> None:
+    derived = ToolHandle(DerivedTool())
+    s = sheet(
+        profiles={"big": {"population.n": 1000}},
+        axes=[{"product": {"population.causal_fraction": [0.1, 0.5]}}],
+        sets=[{"name": "bigger", "override": {"population.n": 4000}}],
+    )
+    # the base completes to n=50 and n_causal=5, which must not leak into the overrides
+    exp = expand_sheet(s, derived, profile="big")
+    got = {
+        (st.plan.complete["population"]["n"], st.plan.complete["population"]["causal_fraction"]): st.plan.complete[
+            "population"
+        ]["n_causal"]
+        for st in exp.studies
+        if st.collection_path == "bigger"
+    }
+    assert got == {(4000, 0.1): 400, (4000, 0.5): 2000}
+    root = {
+        st.plan.complete["population"]["causal_fraction"]: st.plan.complete["population"]["n_causal"]
+        for st in exp.studies
+        if st.collection_path == ""
+    }
+    assert root == {0.1: 100, 0.5: 500}
+    # a profile alone, and an axis alone
+    only_profile = expand_sheet(sheet(profiles={"big": {"population.n": 1000}}), derived, profile="big")
+    assert [st.plan.complete["population"]["n_causal"] for st in only_profile.studies] == [100]
+    # the sheet's own base is not completed in place: the derived value is not written as an override
+    only_axis = expand_sheet(sheet(axes=[{"zip": {"population.n": [100, 300]}}]), derived)
+    assert sorted(st.plan.complete["population"]["n_causal"] for st in only_axis.studies) == [10, 30]
+
+
 def test_the_child_replaces_the_parents_counts_per_kind() -> None:
     s = sheet(
         replicates={"population": 6},

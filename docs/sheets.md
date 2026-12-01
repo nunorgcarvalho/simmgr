@@ -23,7 +23,8 @@ sets:
 Rules in short: a nested set inherits the partial study and axes of its parent and refines its
 replicate counts kind by kind; a set with child sets yields studies of its own only if it declares
 `override`, `axes` or `replicates` (or `own: true`); every path set must exist in the tool's
-completion of the study (a typo is an error); a replicate index goes to the kind's
+completion of the study (a typo is an error; the completion is used only for this check, overrides
+are applied to the base as written and the result is completed once, so derived values follow); a replicate index goes to the kind's
 `replicate_path`; `project_seed` is written at `project_seed_path`. In YAML, quote a path key that
 starts with `[` or sits inside a `{...}` flow mapping.
 
