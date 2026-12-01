@@ -364,9 +364,18 @@ The pilot's own question, as a page. Per node kind:
 - the assessment's verdicts as counts (`ok`, `over_allocated`, `ram_tight`, `time_tight`, `oom`,
   `timeout`), each count opening the tree filtered to those nodes;
 - CPU hours allocated against used;
-- **what the next run should ask for**: the observed 95th percentile of time and of memory times
-  the configured safety factors, written as the `resources.kinds.<kind>` block to copy into a
-  project config;
+- **what the next run should ask for**: a `resources.kinds.<kind>` block to copy into a project
+  config. Its `time_minutes` and `ram_gb` are predictions, which the planner itself multiplies by
+  the safety factors, so the block holds the observed 95th percentile and not that figure times
+  the factors. Beside the block the page shows what the next plan would then request (the
+  percentile times the factor, rounded as the planner rounds, capped at the ceiling). With fewer
+  than twenty observations of a kind the maximum is used in place of the percentile, and the
+  count is shown. A kind with an out-of-memory or timeout attempt is censored: its suggestion is
+  never below the allocation that failed, and is marked "at least". Memory uses `worker` and
+  `slurm` figures; a `group_peak` is only an upper bound and is used, marked, when a kind has
+  nothing else. If the project's `max_job_time_minutes` or `max_ram_gb` exceeds
+  `dashboard.limits` (default 9 hours and 128 GB), the page says so in a separate line; the
+  ceiling is read from the configuration, never written into the code;
 - the learned resource models: kind, when fitted, on how many attempts.
 
 Memory figures state their source, since a `group_peak` is an upper bound and not a measurement
