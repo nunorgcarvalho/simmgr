@@ -201,6 +201,7 @@ class View:
         self.overlay = overlay or Overlay()
         self._attempt_cache: dict[str, dict[str, Any]] = {}
         self._node_stats: dict[str, dict[str, Any]] | None = None
+        self._node_table: dict[str, tuple] | None = None
 
     # nodes
     def status(self, node: str) -> str:
@@ -309,6 +310,17 @@ class View:
                 value = marker.get("tool_version") if isinstance(marker, dict) else None
             cache[node] = None if value is None else str(value)
         return cache[node]
+
+    def node_table(self) -> dict[str, tuple]:
+        """Per node, the tuple the tree's roll-ups sum: (state, elapsed s, CPU h allocated, CPU h used,
+        peak GB, last change, has a problem, live)."""
+        if self._node_table is None:
+            stats = self.node_stats()
+            self._node_table = {
+                n: (self.state(n), s["elapsed_seconds"], s["allocated_cpu_hours"], s["used_cpu_hours"],
+                    s["peak_rss_gb"], s["last_change"], s["problem"] is not None, self.live(n))
+                for n, s in stats.items()}
+        return self._node_table
 
     def _problem(self, node: str) -> str | None:
         """The problem code (problems.CODES) a node carries by itself, or None."""

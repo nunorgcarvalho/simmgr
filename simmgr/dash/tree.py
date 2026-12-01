@@ -42,7 +42,17 @@ class TreeError(ValueError):
 
 
 def key_id(value: Any) -> str:
-    return json.dumps(value, sort_keys=True)
+    """A string that identifies a key value by type and value (fast for the common scalars)."""
+    kind = type(value)
+    if kind is str:
+        return "s" + value
+    if value is None:
+        return "n"
+    if kind is int:
+        return "i" + str(value)
+    if kind is bool:
+        return "b" + str(value)
+    return "j" + json.dumps(value, sort_keys=True)
 
 
 def _scalar(value: Any) -> Any:
@@ -174,32 +184,39 @@ class Rollup:
 
     def row(self, members: list[tuple]) -> dict[str, Any]:
         view = self.view
-        studies = {u[0] for u in members if u[0] is not None}
+        studies = {u[0] for u in members}
+        studies.discard(None)
+        counts = empty_counts()
         elapsed = alloc = used = 0.0
         peak = None
         last = None
         problems = live = 0
         if self.unit == "node":
-            ids = sorted({u[1] for u in members})
-            states = [view.state(n) for n in ids]
+            ids = {u[1] for u in members}
+            table = view.node_table()
             for n in ids:
-                s = self.stats[n]
-                elapsed += s["elapsed_seconds"]
-                alloc += s["allocated_cpu_hours"]
-                used += s["used_cpu_hours"]
-                if s["peak_rss_gb"] is not None and (peak is None or s["peak_rss_gb"] > peak):
-                    peak = s["peak_rss_gb"]
-                if s["last_change"] and (last is None or s["last_change"] > last):
-                    last = s["last_change"]
-                problems += s["problem"] is not None
-                live += view.live(n)
+                state, e, a, u, p, l, problem, is_live = table[n]
+                counts[state] += 1
+                elapsed += e
+                alloc += a
+                used += u
+                if p is not None and (peak is None or p > peak):
+                    peak = p
+                if l is not None and (last is None or l > last):
+                    last = l
+                problems += problem
+                live += is_live
+            ordered = sorted(ids) if len(ids) <= SQUARES_MAX else None
+            states = [table[n][0] for n in ordered] if ordered is not None else None
         else:
-            ids = sorted({u[1] for u in members})
-            states = []
+            ids = {u[1] for u in members}
+            ordered = sorted(ids) if len(ids) <= SQUARES_MAX else None
+            by_id = {}
             for aid in ids:
                 a = view.attempt(aid)
                 state = state_of(a["status"])
-                states.append(state)
+                by_id[aid] = state
+                counts[state] += 1
                 cpus = a["allocated_cpus"] or 1
                 elapsed += a["elapsed_seconds"] or 0.0
                 used += (a["elapsed_seconds"] or 0.0) * cpus / 3600.0
@@ -211,8 +228,10 @@ class Rollup:
                         last = stamp
                 problems += state == "failed"
                 live += a["_live"]
-        return {"ids": ids, "counts": counts_of(states), "states": states, "live": live, "studies": len(studies),
-                "elapsed_seconds": round(elapsed, 3), "allocated_cpu_hours": round(alloc, 4),
+            states = [by_id[a] for a in ordered] if ordered is not None else None
+        counts["total"] = len(ids)
+        return {"ids": ids, "ordered": ordered, "counts": counts, "states": states, "live": live,
+                "studies": len(studies), "elapsed_seconds": round(elapsed, 3), "allocated_cpu_hours": round(alloc, 4),
                 "used_cpu_hours": round(used, 6), "peak_rss_gb": peak, "last_change": last, "problems": problems}
 
 
@@ -294,9 +313,7 @@ def level(view: "View", *, by: list[str], unit: str = "node", where: str | None 
         template = (link_templates or {}).get(dimension)
         for k, (value, group) in groups.items():
             n = numbers[k]
-            squares = None
-            if len(n["ids"]) <= SQUARES_MAX:
-                squares = [s for _, s in sorted(zip(n["ids"], n["states"]))]
+            squares = n["states"] if len(n["ids"]) <= SQUARES_MAX else None
             children.append({
                 "key": value, "dimension": dimension, "label": label_of(value), "counts": n["counts"],
                 "live": n["live"], "studies": n["studies"], "shared": sum(1 for i in n["ids"] if seen_in[i] > 1),
