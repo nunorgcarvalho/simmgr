@@ -476,3 +476,29 @@ def test_until_done_stops_when_only_blocked_work_is_left(project: Path, tmp_path
     loop = run_until_done(config_of(project), chain=True, poll_seconds=0, probe=no_slurm, sleep=lambda s: None)
     assert loop.finished and loop.last_counts.get("unavailable") == 3  # population b failed; its cohort and estimate blocked
     assert statuses(project)[ests[("b", 0, 0)].id] == st.BLOCKED
+
+
+def test_selection_by_sheet_and_set_path(tmp_path: Path) -> None:
+    from dashboard_helpers import SHEET
+    from simmgr.sheet import expand_sheet
+    from simmgr.sheet_store import register_expansion
+
+    root = tmp_path / "proj"
+    init_project(root)
+    sheet = {**SHEET, "sets": [{"name": "n_axis", "axes": [{"product": {"population.n": [100, 200]}}],
+                                "sets": [{"name": "big_c", "override": {"cohorts[name=a].size": 50}}]},
+                               {"name": "nXaxis", "override": {"population.n": 300}}]}
+    expansion = expand_sheet(sheet)
+    with reg.connect(root / "registry" / "simmgr.sqlite") as conn:
+        register_expansion(conn, root / "nodes", root / "sheets", sheet, expansion)
+        graph = load_graph(conn)
+        everything = select(conn, graph, Selection(sheet=expansion.sheet_id))
+        n_axis = select(conn, graph, Selection(set_path="n_axis"))
+        big = select(conn, graph, Selection(set_path="n_axis/big_c", kinds=("cohort",)))
+        assert len(everything) == len(expansion.nodes)
+        paths = {s.collection_path for s in expansion.studies}
+        assert paths == {"n_axis", "n_axis/big_c", "nXaxis"}
+        n_axis_nodes = {n for s in expansion.studies if s.collection_path.startswith("n_axis") for n in s.nodes.values()}
+        assert set(n_axis) == n_axis_nodes  # nXaxis is not matched by n_axis
+        assert len(big) == 2 and {graph.nodes[n].kind for n in big} == {"cohort"}
+        assert select(conn, graph, Selection(sheet="nope")) == []

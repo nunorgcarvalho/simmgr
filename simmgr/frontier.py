@@ -154,8 +154,9 @@ def select(conn: sqlite3.Connection, graph: Graph, selection: Selection) -> list
             clauses.append("s.sheet_id = ?")
             params.append(selection.sheet)
         if selection.set_path:
-            clauses.append("(s.collection_path = ? OR s.collection_path LIKE ?)")
-            params += [selection.set_path, selection.set_path.rstrip("/") + "/%"]
+            prefix = selection.set_path.rstrip("/") + "/"  # compared literally (LIKE would treat _ as a wildcard)
+            clauses.append("(s.collection_path = ? OR substr(s.collection_path, 1, ?) = ?)")
+            params += [selection.set_path.rstrip("/"), len(prefix), prefix]
         sql = "SELECT DISTINCT sn.node_id FROM study_nodes sn JOIN studies s USING(study_id) WHERE " + " AND ".join(clauses)
         chosen &= {r["node_id"] for r in conn.execute(sql, params)}
     if selection.kinds:
