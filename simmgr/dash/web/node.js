@@ -132,7 +132,7 @@
           <${P.Status} status=${n.status} group=${n.state} live=${n.live} />
           <span class="faint">${n.kind}</span>
         </div>
-        <div>${d.explain ? d.explain.text : ""}</div>
+        <div>${d.explain ? (n.live && n.live_note ? d.explain.text.replace(/\s*\[live: [^\]]*\]\s*$/, "") : d.explain.text) : ""}</div>
         ${d.explain && d.explain.refs && d.explain.refs.length
           ? html`<div class="chiprow" style=${{ marginTop: "6px" }}>${d.explain.refs.map((x) => html`<a class="tag" href="javascript:void 0" onClick=${() => pick(x.node)}>
               <i class=${"sdot " + x.state}></i>${x.kind} <span class="mono">${P.short(x.node)}</span></a>`)}</div>`
@@ -159,7 +159,7 @@
           <span class="muted">Used by ${d.studies.total} stud${d.studies.total === 1 ? "y" : "ies"}:</span>
           <span class="chiprow" style=${{ display: "inline-flex", marginLeft: "6px" }}>
             ${d.studies.items.map((s) => html`<a class="tag" href="javascript:void 0" onClick=${() => go({ study: s.study, node: null, attempt: null, log: null })}>
-              <span class="mono">${P.short(s.study)}</span><span class="k">${s.set || s.sheet}</span></a>`)}
+              <span class="mono">${P.short(s.study)}</span><span class="k" title=${(s.sheet || "") + (s.set ? " · " + s.set : "")}>${/^[0-9a-f]{20,}$/.test(s.set || "") ? s.sheet : s.set || s.sheet}</span></a>`)}
             ${d.studies.total > d.studies.items.length ? html`<span class="faint">+${d.studies.total - d.studies.items.length}</span>` : null}
           </span>
         </div>

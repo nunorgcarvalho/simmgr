@@ -167,7 +167,7 @@ button { font: inherit; color: inherit; }
   display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: 10px;
   background: var(--surface-2); border: 1px solid var(--line); font-size: 12px; white-space: nowrap;
 }
-.tag .k { color: var(--ink-2); }
+.tag .k { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 28ch; }
 
 /* ---------- status vocabulary ---------- */
 .sdot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
