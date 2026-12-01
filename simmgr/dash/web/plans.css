@@ -1,0 +1,73 @@
+/* The Plans and Queue pages (design 4.2, 4.3). Tokens only; see style.css for the palette. */
+
+/* ---------- plans: the list ---------- */
+.plans td { vertical-align: top; padding-top: 8px; padding-bottom: 8px; }
+.plans .sel-cell { max-width: 260px; }
+.plans .clip { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mini { font-size: 11.5px; }
+.tag.bad { border-color: var(--s-failed); color: var(--s-ink-failed); }
+.tag.reason { background: var(--surface-2); }
+
+/* ---------- plans: one plan as lanes by wave ---------- */
+.plan-head h1 { font-size: 19px; margin: 0; }
+.lanes { margin-top: 14px; display: grid; gap: 10px; }
+.lane { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); overflow: hidden; }
+.lane-label { padding: 12px 12px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; font-size: 12px; background: var(--surface); }
+.lane-label b { font-size: 13px; }
+.lane-body { padding: 10px; display: grid; gap: 10px; min-width: 0; }
+.lane-cards { display: flex; flex-wrap: wrap; gap: 10px; }
+.acard {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px;
+  width: 360px; max-width: 100%; display: flex; flex-direction: column; gap: 7px;
+}
+.acard.open { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.acard.flash { animation: flash 1.2s ease-out; }
+@keyframes flash { 0% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
+.acard header { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.acard .aname { font-size: 13.5px; }
+.acard .req { color: var(--ink-2); }
+.acard .sqrow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.acard .meters { display: grid; gap: 3px; }
+.acard .meters > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mk { color: var(--ink-3); font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; margin-right: 8px; }
+.waits { display: flex; align-items: center; gap: 4px 6px; flex-wrap: wrap; min-height: 20px; }
+.dep { font-family: var(--mono); font-size: 11.5px; padding: 0 6px; border-radius: 4px; background: var(--accent-wash); color: var(--accent); }
+.dep.job { background: var(--surface-3); color: var(--ink-2); }
+.acard footer { display: flex; align-items: center; gap: 6px; margin-top: 2px; }
+.tsqs { max-width: 100%; }
+.tsq { cursor: pointer; }
+.tsq:hover { outline: 2px solid var(--accent); outline-offset: 1px; }
+.tsq.live { box-shadow: 0 0 0 1.5px var(--live); }
+.tsq.focus { outline: 2px solid var(--ink); outline-offset: 1px; }
+.tsq.pending.live { box-shadow: inset 0 0 0 1.5px var(--s-pending), 0 0 0 1.5px var(--live); }
+
+/* ---------- plans: an array opened ---------- */
+.agroups { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+.agroups-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.groups td { padding-top: 4px; padding-bottom: 4px; }
+.groups tr.gfirst td { border-top: 1px solid var(--line-2); }
+.groups tr.focus td { background: var(--selected); }
+
+/* ---------- queue ---------- */
+.tiles { display: flex; align-items: center; gap: 28px; padding: 12px 18px; margin-bottom: 12px; flex-wrap: wrap; }
+.tile { display: flex; flex-direction: column; gap: 1px; }
+.tile .v { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.tile .l { font-size: 11px; color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.05em; }
+.tiles-note { margin-left: auto; font-size: 12px; text-align: right; }
+.qgroup { margin-bottom: 10px; }
+.qgroup > summary { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 11px 14px; cursor: pointer; list-style: none; }
+.qgroup > summary::-webkit-details-marker { display: none; }
+.qgroup > summary::before { content: ""; border: 4px solid transparent; border-left-color: var(--ink-3); margin-right: -6px; }
+.qgroup[open] > summary::before { transform: rotate(90deg); transform-origin: 2px 4px; }
+.qtitle { font-size: 15px; font-weight: 600; }
+.qbody { padding: 0 14px 12px; display: grid; gap: 12px; }
+.qplan-head { display: flex; align-items: center; gap: 14px; margin: 4px 0 4px; }
+.qarray { border-top: 1px solid var(--line); padding: 6px 0; }
+.qarray > summary { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; cursor: pointer; list-style: none; padding: 2px 0; }
+.qarray > summary::-webkit-details-marker { display: none; }
+.qarray > summary::before { content: ""; border: 4px solid transparent; border-left-color: var(--ink-3); margin-right: -6px; }
+.qarray[open] > summary::before { transform: rotate(90deg); transform-origin: 2px 4px; }
+.qcounts { display: inline-flex; gap: 12px; color: var(--ink-2); }
+.qcounts span { display: inline-flex; align-items: center; gap: 5px; }
+.qcounts b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.jobs td { padding-top: 4px; padding-bottom: 4px; }
