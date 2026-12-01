@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "simmgr.dashboard_projects/1",
+  "title": "The projects file of the simmgr dashboard (YAML)",
+  "type": "object",
+  "properties": {
+    "schema": {"const": "simmgr.dashboard_projects/1"},
+    "projects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "root"],
+        "properties": {
+          "id": {"type": "string", "minLength": 1},
+          "root": {"type": "string", "minLength": 1},
+          "config": {"description": "default: <root>/project_config.yaml", "type": "string"},
+          "card": {"description": "default: <root>/dashboard/card.yaml", "type": "string"},
+          "labels": {"description": "default: <root>/dashboard/labels/*.jsonl", "type": "array", "items": {"type": "string"}},
+          "panels": {"description": "default: <root>/dashboard/panels/*.json", "type": "array", "items": {"type": "string"}}
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

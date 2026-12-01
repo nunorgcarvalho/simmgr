@@ -36,6 +36,32 @@ def connect(path: str | Path) -> sqlite3.Connection:
     return conn
 
 
+def connect_readonly(path: str | Path) -> sqlite3.Connection:
+    """Open a registry that must not change: SQLite's read-only mode, no migration, no directory created.
+
+    For the dashboard and the dry run of collect. The connection cannot write (any attempt raises),
+    waits at most the busy timeout for a writer, and refuses a registry that is not at the current
+    schema (an older one would need a migration, which is a write).
+    """
+    from urllib.parse import quote
+
+    from .migrations import RegistryVersionError, current_version
+    from .registry_schema import SCHEMA_VERSION
+
+    resolved = Path(path).resolve()
+    if not resolved.exists():
+        raise FileNotFoundError(f"no registry at {resolved}")
+    conn = sqlite3.connect(f"file:{quote(str(resolved))}?mode=ro", uri=True, timeout=30)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA busy_timeout = 30000")
+    conn.execute("PRAGMA query_only = ON")
+    version = current_version(conn)
+    if version != SCHEMA_VERSION:
+        conn.close()
+        raise RegistryVersionError(f"registry schema {version} is not the current schema {SCHEMA_VERSION}; run a simmgr command on the project to migrate it")
+    return conn
+
+
 def initialize(path: str | Path) -> None:
     with connect(path) as conn:
         if conn.execute("PRAGMA user_version").fetchone()[0] == 0:
