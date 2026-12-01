@@ -206,7 +206,10 @@ one whose Slurm job has ended with nothing else known is shown as "ended, awaiti
 Using collect's own code for this, and not a second implementation of its rules, is the point:
 the dashboard and the registry cannot come to disagree about what the evidence means.
 
-The top bar always shows two ages: "registry: collected 12 min ago" and "live: 20 s ago".
+The top bar always shows two ages: "registry: collected 12 min ago" and "live: 20 s ago". When
+the overlay holds anything, the first turns amber, gives the count ("47 not collected") and
+opens the collect command. Being behind is a matter of freshness, not a problem: it is not
+counted or listed among the problems.
 
 ---
 
@@ -253,6 +256,9 @@ as "old format, not readable" and nothing more.
 
 (The layout is the point of this sketch; its numbers are illustrative, not read from the pilot.)
 
+The top bar's search box jumps to a node by id prefix, a Slurm job id, a sheet name or a study
+id.
+
 Above the tree: the title, description and links of the project card; the status bar; three
 lines that answer questions 1 to 3 and 5 of section 1.1 ("Now", "Problems", "Used"), each of
 which opens the corresponding page; then the tree.
@@ -265,8 +271,14 @@ The filter box narrows the whole tree with a `--where` expression (the CLI's gra
 with `label.<name>`, `plan`, `wave` and `verdict`), and three quick filters cover the common
 cases: failed, running, not done.
 
-Columns at every level: name, status bar, done of total, running, failed, time used, largest
-memory peak, last change, problems below. Columns sort.
+Columns at every level: name, status bar, done of total, running, failed, CPU time (the summed
+elapsed time of attempts, including the time so far of those running), largest memory peak, last
+change, problems below. Columns sort.
+
+**Names.** A node or a study is named by what distinguishes it, not by its id: its kind, then
+the label and replicate values that its ancestors in the current tree do not already fix
+("measure · draw traits 17"), then the short id in gray. The same name is used in problem lists
+and wherever a node is mentioned.
 
 When a level's children cross two dimensions cleanly (a sweep value by a replicate, say), the
 level can be shown as a grid of cells with one status mark each; that is version 2.
@@ -294,7 +306,13 @@ The node panel, beside the tree:
 - **Timeline**: the node's events (`claimed`, `started`, `parent_loaded`, `succeeded`, a tool's
   own events) with the attempts' submit, start and end times, on one line of time.
 - **What to type**: the commands that apply to its state, each with a copy control: run it
-  locally, retry it, retry it with more memory, cancel its job, show its directory.
+  locally, retry it, retry it with more memory, cancel its job, show its directory. Commands
+  name the config of the project's entry in the projects file, never a default found in the
+  root. A project may be planned with several configs (the pilot has one per cost class, each
+  with its own Slurm setup and resource fallbacks); a command that plans or submits then says
+  that the config must be the one its sheet was planned with, and names the sheet. Once
+  `simmgr plan` records its config in `plan.json` (version 2), the command takes it from the plan
+  of the node's latest attempt.
 
 ### 3.6 L5 and L6: an attempt and its logs
 
@@ -327,7 +345,6 @@ where, and what to type.
 | finished with errors | a node summary with `n_errors` above zero | open the node |
 | plan partly submitted | plan status | plan and submit that selection again |
 | stale claim | a claim whose heartbeat is old | `simmgr run-node` will break it |
-| ended, not collected | live overlay, for more than ten minutes | `simmgr collect` |
 | pending for long | a queued job and Slurm's reason | none |
 | built by another version | the marker's tool version | `simmgr plan --rebuild-other-versions` |
 | time capped | the plan's flag | raise the limit or split the node |
@@ -362,7 +379,9 @@ The pilot's own question, as a page. Per node kind:
 - predicted against observed time, and predicted against observed memory, as two scatter plots
   on logarithmic axes with the line of equality and the allocation;
 - the assessment's verdicts as counts (`ok`, `over_allocated`, `ram_tight`, `time_tight`, `oom`,
-  `timeout`), each count opening the tree filtered to those nodes;
+  `timeout`), each count opening the tree filtered to those nodes. Each node is counted once, by
+  its latest real attempt; earlier attempts are a separate line ("1 earlier timeout, since
+  retried");
 - CPU hours allocated against used;
 - **what the next run should ask for**: a `resources.kinds.<kind>` block to copy into a project
   config. Its `time_minutes` and `ram_gb` are predictions, which the planner itself multiplies by
@@ -379,7 +398,10 @@ The pilot's own question, as a page. Per node kind:
 - the learned resource models: kind, when fitted, on how many attempts.
 
 Memory figures state their source, since a `group_peak` is an upper bound and not a measurement
-of one node.
+of one node. A `slurm` figure from an attempt shorter than twice the accounting interval
+(`slurm.sacct_memory_trusted`) is not a measurement either: Slurm's sampler misses short tasks
+and reports about a megabyte. Such a figure is drawn hollow and gray, marked "not trusted", and
+is left out of the suggested block and of every "largest peak".
 
 ### 4.6 Results
 
@@ -582,6 +604,12 @@ projects:
 project, so a project that must not be touched (the pilot, for this design) can still be
 described.
 
+A card's links that are paths on the cluster are shown with a copy control. From version 2 an
+entry may also list directories for the server to serve read-only under the token, `serve:
+[{name: report, dir: ...}]`, and a link into one of them then opens in the browser. Only the
+projects file can name such a directory, because the user writes it; a card cannot, because
+tools write cards.
+
 ### 8.2 The project card (`simmgr.project_card/1`)
 
 ```yaml
@@ -746,6 +774,8 @@ the same task if decision S4 stands.
 | E3 | The progress site reads the snapshot and links here | the site's agent | The Runs view shows the same task states as the dashboard at the same instant. |
 | E4 | `labels` inside a sheet, written to the labels file at expansion | Sonnet | A sheet with labels gives the same tree as the same labels in a file. |
 | E5 | `diff-sheet` and `gc` as read-only views (what a re-expansion would add, keep, orphan) | Sonnet | Counts equal the CLI's `--list` output. |
+| E6 | The export in parts: trees and summaries in one file, panels in 256 files by id prefix, loaded on demand. Needed before the full run is exported (the pilot's export is 6.6 MB for 264 nodes). | Sonnet | An export of a 2,000-node synthetic project loads its first view from under 2 MB and opens any node panel. |
+| E7 | `simmgr plan` records its config path in `plan.json`; commands take the config from the plan of the node's latest attempt. Directories served from the projects file (8.1). | Sonnet | On a project planned with two configs, each node's retry command names the config of its own plan; a path outside the listed directories is refused. |
 
 ---
 
