@@ -89,10 +89,10 @@ def _error_record(conn: sqlite3.Connection, nodes_dir: str | Path, node_id: str,
 
 
 def result_rows(
-    conn: sqlite3.Connection, nodes_dir: str | Path, expression: str | None = None, sheet: str | None = None
+    conn: sqlite3.Connection, nodes_dir: str | Path, expression: str | None = None, sheet: str | None = None, **context: Any
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
     """The result rows of a selection, and counts of selected nodes that gave none."""
-    selection = select(conn, expression, nodes_dir, sheet)
+    selection = select(conn, expression, nodes_dir, sheet, **context)
     studies = {r["study_id"]: r for r in rows(
         conn, "SELECT study_id, sheet_id, collection_path, axis_values_json, replicates_json FROM studies")}
     node_rows = {r["id"]: r for r in rows(conn, "SELECT id, kind, status FROM nodes")}
@@ -147,9 +147,13 @@ def export_results(
     output: str | Path | None,
     expression: str | None = None,
     sheet: str | None = None,
+    **context: Any,
 ) -> dict[str, Any]:
-    """Write the rows as JSONL to ``output`` (stdout when None); return counts."""
-    out, stats = result_rows(conn, nodes_dir, expression, sheet)
+    """Write the rows as JSONL to ``output`` (stdout when None); return counts.
+
+    ``context`` (``plans_dir``, ``labels``) is passed to :func:`simmgr.selection.select`.
+    """
+    out, stats = result_rows(conn, nodes_dir, expression, sheet, **context)
     text = "".join(json.dumps(r, sort_keys=True) + "\n" for r in out)
     if output is None:
         print(text, end="")
