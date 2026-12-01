@@ -15,6 +15,12 @@ is quoted. Fields:
 ``axis.<path>``            the value of an axis at a study (``axis.population.founders.n>=2000``)
 ``replicate.<kind>``       the replicate index of a node kind at a study
 ``params.<path>``          a field of the node's complete spec (needs the nodes directory)
+``label.<name>``           a label of the study (labels files, see :mod:`simmgr.sidecars`);
+                           a label with several values matches if any value does
+``plan``                   the plan of the node's latest attempt (``plan=plan_005`` or ``plan=5``)
+``wave``                   the wave of that attempt in its plan (numbers compare with ``<`` ... too)
+``verdict``                the resource assessment of that attempt (``oom``, ``ram_tight``,
+                           ``over_allocated``, ...), from the plan's ``resource_assessment.tsv``
 ``node``                   a node by a prefix of its id
 ``descendants-of``         every node that depends on the given node, transitively
 ``ancestors-of``           every node the given node depends on, transitively
@@ -30,6 +36,11 @@ once for each, so a study-level term (``set``, ``axis``, ``sheet``) selects the 
 matching studies use, and a node-level term (``kind``, ``status``, ``params``) selects every
 study that uses a matching node. A node that no study uses is a pair ``(None, node)`` and can
 be selected by node-level terms only. :func:`select_nodes` returns the distinct nodes.
+
+``label.*`` is a study-level term, so a node used by no study has no labels. ``plan``, ``wave`` and
+``verdict`` are node-level terms about the node's latest attempt (the one with the highest attempt
+number), so a node never submitted has none of them. As with ``axis.`` terms, ``!=`` does not match
+a missing value (use ``not label.scenario=rm`` for "anything but rm, including no label").
 """
 
 from __future__ import annotations
@@ -44,6 +55,7 @@ from . import status as st
 from .nodestore import read_spec
 from .paths import PathError, resolve
 from .registry import ancestors, descendants, rows
+from .tsv import read_tsv
 
 Pair = tuple["str | None", str]
 OPERATORS = ("<=", ">=", "!=", "=", "<", ">")
@@ -226,9 +238,14 @@ def compare(actual: Any, op: str, wanted_text: str) -> bool:
 
 
 class _Context:
-    def __init__(self, conn: sqlite3.Connection, nodes_dir: str | Path | None):
+    def __init__(self, conn: sqlite3.Connection, nodes_dir: str | Path | None, plans_dir: str | Path | None = None,
+                 labels: dict[str, dict[str, list[Any]]] | None = None):
         self.conn = conn
         self.nodes_dir = nodes_dir
+        self.plans_dir = plans_dir
+        self.labels = labels or {}
+        self._latest: dict[str, dict[str, Any]] | None = None
+        self._plan_tables: dict[tuple[str, str], Any] = {}
         self.nodes = {r["id"]: r for r in rows(conn, "SELECT id, kind, status FROM nodes")}
         self.studies = {}
         for r in rows(
@@ -246,6 +263,42 @@ class _Context:
             used.add(r["node_id"])
         self.universe += [(None, n) for n in sorted(set(self.nodes) - used)]
         self._specs: dict[str, Any] = {}
+
+    def latest_attempt(self, node_id: str) -> dict[str, Any] | None:
+        """The node's attempt with the highest attempt number (``attempt_id``, ``plan_id``, ``group_id``)."""
+        if self._latest is None:
+            self._latest = {}
+            for r in rows(self.conn, "SELECT node_id, attempt_id, plan_id, group_id, attempt FROM attempts ORDER BY attempt"):
+                self._latest[r["node_id"]] = r
+        return self._latest.get(node_id)
+
+    def _plan_table(self, plan_id: str, name: str, key: str) -> dict[str, dict[str, str]]:
+        """``{key: row}`` of a plan's TSV file; empty when there is no plans directory or no such file."""
+        if (plan_id, name) not in self._plan_tables:
+            table: dict[str, dict[str, str]] = {}
+            path = Path(self.plans_dir) / plan_id / name if self.plans_dir is not None else None
+            if path is not None and path.exists():
+                table = {r[key]: r for r in read_tsv(path) if r.get(key)}
+            self._plan_tables[(plan_id, name)] = table
+        return self._plan_tables[(plan_id, name)]
+
+    def plan_of(self, node_id: str) -> list[Any]:
+        found = self.latest_attempt(node_id)
+        return [found["plan_id"]] if found and found["plan_id"] else []
+
+    def wave_of(self, node_id: str) -> list[Any]:
+        found = self.latest_attempt(node_id)
+        if not found or not found["plan_id"]:
+            return []
+        row = self._plan_table(found["plan_id"], "groups.tsv", "node_id").get(node_id)
+        return [int(row["wave"])] if row and str(row.get("wave", "")).lstrip("-").isdigit() else []
+
+    def verdict_of(self, node_id: str) -> list[Any]:
+        found = self.latest_attempt(node_id)
+        if not found or not found["plan_id"]:
+            return []
+        row = self._plan_table(found["plan_id"], "resource_assessment.tsv", "attempt_id").get(found["attempt_id"])
+        return [row["verdict"]] if row and row.get("verdict") else []
 
     def node_by_prefix(self, text: str) -> str:
         found = [n for n in self.nodes if n.startswith(text)]
@@ -273,7 +326,7 @@ def _text_value(text: str) -> str:
 
 def _predicate(term: Term, ctx: _Context) -> Callable[[Pair], bool]:
     f, op, raw = term.field, term.op, term.value
-    if f in ("kind", "status", "sheet", "set", "node", "descendants-of", "ancestors-of") and op not in ("=", "!="):
+    if f in ("kind", "status", "sheet", "set", "node", "descendants-of", "ancestors-of", "plan", "verdict") and op not in ("=", "!="):
         raise SelectionError(f"{f} supports only = and != (got {op})")
     negate = op == "!="
     if f == "kind":
@@ -302,6 +355,8 @@ def _predicate(term: Term, ctx: _Context) -> Callable[[Pair], bool]:
                 return False
             path = study["collection_path"]
             return want == "" or path == want or path.startswith(want + "/")
+    elif f in ("plan", "wave", "verdict") or f.startswith("label."):
+        return _valued_predicate(f, op, raw, ctx)
     elif f in ("descendants-of", "ancestors-of"):
         anchor = ctx.node_by_prefix(_text_value(raw))
         members = set(descendants(ctx.conn, anchor) if f == "descendants-of" else ancestors(ctx.conn, anchor))
@@ -333,6 +388,41 @@ def _predicate(term: Term, ctx: _Context) -> Callable[[Pair], bool]:
     else:
         raise SelectionError(f"unknown selection field {f!r}")
     return (lambda p, b=base: not b(p)) if negate else base
+
+
+def _plan_matches(actual: Any, wanted_text: str) -> bool:
+    """A plan id equals the wanted text, or its trailing number equals a wanted bare number."""
+    wanted = _coerce(wanted_text)
+    if _number(wanted):
+        tail = str(actual).rsplit("_", 1)[-1]
+        return tail.isdigit() and int(tail) == wanted
+    return str(actual) == _text_value(wanted_text)
+
+
+def _valued_predicate(f: str, op: str, raw: str, ctx: _Context) -> Callable[[Pair], bool]:
+    """``label.<name>``, ``plan``, ``wave`` and ``verdict``: terms about a list of values (maybe empty).
+
+    The term matches if any value satisfies it; ``!=`` matches only where there is a value and none
+    equals the wanted one.
+    """
+    if f == "plan":
+        values = lambda p: ctx.plan_of(p[1])  # noqa: E731
+        test = lambda v, o: _plan_matches(v, raw)  # noqa: E731
+    elif f == "wave":
+        values = lambda p: ctx.wave_of(p[1])  # noqa: E731
+        test = lambda v, o: compare(v, o, raw)  # noqa: E731
+    elif f == "verdict":
+        values = lambda p: ctx.verdict_of(p[1])  # noqa: E731
+        test = lambda v, o: compare(v, o, raw)  # noqa: E731
+    else:
+        name = f.partition(".")[2]
+        if not name:
+            raise SelectionError(f"{f!r} needs a name after the dot")
+        values = lambda p: ctx.labels.get(p[0], {}).get(name, []) if p[0] is not None else []  # noqa: E731
+        test = lambda v, o: compare(v, o, raw)  # noqa: E731
+    if op == "!=":
+        return lambda p: bool(values(p)) and not any(test(v, "=") for v in values(p))
+    return lambda p: any(test(v, op) for v in values(p))
 
 
 def _present(p: Pair, head: str, key: str, ctx: _Context) -> bool:
@@ -369,12 +459,15 @@ def _evaluate(node: Any, ctx: _Context) -> frozenset:
 
 
 def select(conn: sqlite3.Connection, expression: str | None = None, nodes_dir: str | Path | None = None,
-           sheet: str | None = None) -> Selection:
+           sheet: str | None = None, *, plans_dir: str | Path | None = None,
+           labels: dict[str, dict[str, list[Any]]] | None = None) -> Selection:
     """Evaluate a selection against the registry; ``sheet`` restricts to one sheet (name or id prefix).
 
-    No expression and no sheet selects everything.
+    No expression and no sheet selects everything. ``plans_dir`` is needed for ``wave`` and
+    ``verdict`` terms (without it they match nothing); ``labels`` is ``{study_id: {name: [values]}}``
+    as :func:`simmgr.sidecars.resolve_labels` gives it, for ``label.`` terms.
     """
-    ctx = _Context(conn, nodes_dir)
+    ctx = _Context(conn, nodes_dir, plans_dir, labels)
     result = frozenset(ctx.universe)
     if sheet is not None:
         result &= _evaluate(Term("sheet", "=", json.dumps(sheet)), ctx)
@@ -384,5 +477,5 @@ def select(conn: sqlite3.Connection, expression: str | None = None, nodes_dir: s
 
 
 def select_nodes(conn: sqlite3.Connection, expression: str | None = None, nodes_dir: str | Path | None = None,
-                 sheet: str | None = None) -> list[str]:
-    return select(conn, expression, nodes_dir, sheet).node_ids()
+                 sheet: str | None = None, **context: Any) -> list[str]:
+    return select(conn, expression, nodes_dir, sheet, **context).node_ids()
