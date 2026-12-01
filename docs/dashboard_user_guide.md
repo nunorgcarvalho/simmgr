@@ -19,10 +19,13 @@ default Python environment. simmgr is not installed in that environment, so you 
 **Once:** make a checkout of `v2`, if you do not have one yet, and list your projects:
 
 ```bash
-git -C /n/groups/price/nuno/simmgr worktree add /n/groups/price/nuno/worktrees/simmgr-v2 v2
+git -C /n/groups/price/nuno/simmgr worktree add --detach /n/groups/price/nuno/worktrees/simmgr-v2 v2
 mkdir -p ~/.config/simmgr
 cp /n/scratch/users/n/nur479/dash_sidecars/dashboard.yaml ~/.config/simmgr/dashboard.yaml
 ```
+
+The checkout is detached so it does not lock the `v2` branch; to update it later, run
+`git -C /n/groups/price/nuno/worktrees/simmgr-v2 checkout --detach v2`.
 
 The second step makes the pilot (with its card, labels and verification panel) the default list.
 To add other projects later, see section 6. You can also skip the copy and pass
