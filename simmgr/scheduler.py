@@ -42,7 +42,7 @@ from .ids import attempt_id as make_attempt_id
 from .node_commands import exit_code
 from .packing import Array, Group, Item, link_arrays, pack_arrays, pack_groups, submission_order
 from .registry import connect, refresh_statuses, row, transaction, update_metadata
-from .retry import RetryRules, decider
+from .retry import RetryRules, decider, non_run_holds
 from .resources import latest_attempts, node_features, predict_nodes
 from .sbatch import SubmissionError, render_script, run_sbatch, sbatch_argv
 from .state import next_number
@@ -111,14 +111,15 @@ def make_plan(
         rules = RetryRules.from_config(config, retry_failed, retry_policy, respect_attempt_cap)
         frontier = compute_frontier(
             graph, targets, nodes_dir, chain=chain, force=force, force_descendants=force_descendants,
-            retry_failed=retry_failed and not respect_attempt_cap, retry=decider(conn, graph, rules), stale_after=float(config.get("scheduler", {}).get("stale_after", 900)),
+            retry_failed=retry_failed and not respect_attempt_cap, retry=decider(conn, graph, rules, configured_path(config, "plans_dir")), stale_after=float(config.get("scheduler", {}).get("stale_after", 900)),
             ended_jobs=ended_jobs(conn),
+            held=non_run_holds(conn, rules.max_non_runs) if respect_attempt_cap else None,
         )
         planned = frontier.planned
         if not planned:
             return PlanResult(frontier)
         features = node_features(config, conn, planned)
-        previous = latest_attempts(conn, planned)
+        previous = latest_attempts(conn, planned, configured_path(config, "plans_dir"))
     predictions = predict_nodes(
         config, [{"node_id": n, **features[n]} for n in planned], resource_model, rules.escalation, previous
     )
@@ -141,8 +142,9 @@ def make_plan(
     max_nodes = max_nodes_per_group or resources.get("max_nodes_per_group")
     groups = pack_groups(items, int(resources["max_job_time_minutes"]), int(resources["min_time_minutes"]),
                          int(max_nodes) if max_nodes else None)
-    arrays = pack_arrays(groups, int(config["slurm"].get("max_array_size", 1000)))
-    link_arrays(arrays, {n: graph.nodes[n].parents for n in planned}, frontier.external_jobs)
+    node_parents = {n: graph.nodes[n].parents for n in planned}
+    arrays = pack_arrays(groups, int(config["slurm"].get("max_array_size", 1000)), node_parents, frontier.external_jobs)
+    link_arrays(arrays, node_parents, frontier.external_jobs)
     arrays = submission_order(arrays)
 
     plan_id = f"plan_{next_number(state_path(config), 'last_plan_number'):03d}"

@@ -224,6 +224,7 @@ def compute_frontier(
     retry: Callable[[str, str], tuple[bool, str]] | None = None,
     stale_after: float = DEFAULT_STALE_AFTER,
     ended_jobs: Collection[tuple[str, str]] = (),
+    held: Mapping[str, str] | None = None,
 ) -> Frontier:
     """Classify ``targets`` and their ancestors (see the module docstring).
 
@@ -234,7 +235,10 @@ def compute_frontier(
     Slurm job of an in-flight parent (chaining on Slurm); a local run sets it to false.
     ``ended_jobs`` (see :func:`ended_jobs`) are Slurm tasks known to be over: a claim they own
     is stale at once, so a node whose job Slurm killed is not "claimed" until its heartbeat ages.
+    ``held`` maps node ids to a reason (it starts with ``failed``) for nodes that must not be planned,
+    for example after repeated non-runs (:func:`simmgr.retry.non_run_holds`); forcing overrides it.
     """
+    held = held or {}
     forced = set(force)
     if force_descendants and forced:
         forced = set(graph.descendants_and_self(forced))
@@ -257,12 +261,14 @@ def compute_frontier(
         return verdict
 
     def _classify(node: GraphNode, is_forced: bool) -> tuple[str, str, int, tuple[str, ...]]:
-        if not is_forced and (node.recorded_complete or node.status == st.SUCCEEDED or is_complete(nodes_dir, node.id, "marker")):
+        if not is_forced and (node.recorded_complete or node.status == st.SUCCEEDED or is_complete(nodes_dir, node.id, "size")):
             return DONE, "", -1, ()
+        if node_id_held := (None if is_forced else held.get(node.id)):
+            return UNAVAILABLE, node_id_held, -1, ()
         if node.active_jobs:
             if all(node.active_jobs):
                 return IN_FLIGHT, "an attempt is submitted or running", -1, ()
-            return UNAVAILABLE, "active: an attempt without a Slurm job (a local run) is running", -1, ()
+            return UNAVAILABLE, "active: an attempt without a Slurm job (being submitted, or a local run) is running", -1, ()
         claim = claim_path(nodes_dir, node.id)
         if claim.exists() and not is_stale(claim, stale_after, ended_jobs):
             return UNAVAILABLE, "claimed: a live process holds the node's claim", -1, ()

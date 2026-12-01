@@ -280,7 +280,7 @@ def predict_nodes(
             predicted_ram = max(predicted_ram, float(latest["allocated_ram_gb"]) * float(resources["oom_retry_multiplier"]))
             reason = "retry after OOM"
         if retry_policy in ("timeout", "auto") and latest and latest.get("allocated_time_minutes") and failed_with in (None, st.FAILED_TIMEOUT):
-            previous = float(latest["allocated_time_minutes"])
+            previous = float(latest.get("own_time_minutes") or latest["allocated_time_minutes"])  # the node's own, not its group's
             factor = float(resources["timeout_retry_multiplier"])
             scaled_time = previous * factor
             predicted_time = max(predicted_time, scaled_time)
@@ -457,8 +457,15 @@ def _fit_censored_log_linear(x: np.ndarray, observations: list[dict[str, Any]], 
     }
 
 
-def latest_attempts(conn: sqlite3.Connection, node_ids: Iterable[str]) -> dict[str, dict[str, Any]]:
-    """The newest attempt that was a run (not a non-run) of each node, for retry multipliers."""
+def latest_attempts(conn: sqlite3.Connection, node_ids: Iterable[str], plans_dir: Path | None = None) -> dict[str, dict[str, Any]]:
+    """The newest attempt that was a run (not a non-run) of each node, for retry multipliers.
+
+    With ``plans_dir`` each row also carries ``own_time_minutes``: the node's own allocation from
+    its prediction row (a group's allocation is shared by all its members; see :mod:`simmgr.retry`).
+    """
+    from .retry import with_own_time
+
+    cache: dict = {}
     out: dict[str, dict[str, Any]] = {}
     for node_id in dict.fromkeys(node_ids):
         found = conn.execute(
@@ -466,5 +473,5 @@ def latest_attempts(conn: sqlite3.Connection, node_ids: Iterable[str]) -> dict[s
             (node_id, *sorted(st.NOT_RUN)),
         ).fetchone()
         if found is not None:
-            out[node_id] = dict(found)
+            out[node_id] = with_own_time(conn, dict(found), plans_dir, cache)
     return out
