@@ -215,7 +215,7 @@
               setTimeout(() => setCool(false), 10000);
               onRefresh();
             }}><${P.Icon} name="refresh" /></button>`
-        : html`<span class="tag">static export</span>`}
+        : html`<span class="tag" title="A snapshot written by simmgr dashboard export: nothing here updates, and logs, custom levels and the filter need the live server">static export${D.takenAt ? ", " + P.fmtTime(D.takenAt) : ""}</span>`}
     </div>`;
   }
 

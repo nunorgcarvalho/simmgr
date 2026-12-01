@@ -7,6 +7,7 @@ adds). Nothing here writes; files are read through :mod:`simmgr.dash.files`.
 
 from __future__ import annotations
 
+import re
 import shlex
 from datetime import datetime, timezone
 from pathlib import Path
@@ -353,6 +354,18 @@ def log(project: "Project", view: "View", attempt_id: str, stream: str, tail: in
 # --- plans --------------------------------------------------------------------------------------------------
 
 
+def _selection_text(view: "View", selection: str | None) -> str | None:
+    """The plan's selection with sheet ids named (``sheet=0fe6a20e`` is ``sheet=psgw-pilot-light``)."""
+    if not selection:
+        return selection
+
+    def name(match: "re.Match[str]") -> str:
+        found = [s["name"] for sid, s in view.facts.sheets.items() if s.get("name") and sid.startswith(match.group(1))]
+        return f"sheet={found[0]}" if len(found) == 1 else match.group(0)
+
+    return re.sub(r"sheet=([0-9a-f]{6,})\b", name, selection)
+
+
 def _plan_row(view: "View", plan_id: str) -> dict[str, Any]:
     plan = view.facts.plans[plan_id]
     pj = plan.get("json") or {}
@@ -361,7 +374,8 @@ def _plan_row(view: "View", plan_id: str) -> dict[str, Any]:
     used = sum((a["elapsed_seconds"] or 0) * (a["allocated_cpus"] or 1) / 3600.0 for a in attempts)
     groups = pj.get("groups")
     return {"plan_id": plan_id, "created_at": plan["created_at"], "submitted_at": plan["submitted_at"],
-            "status": plan["status"], "selection": plan["selection"], "resource_model_id": plan["resource_model_id"],
+            "status": plan["status"], "selection": plan["selection"], "selection_text": _selection_text(view, plan["selection"]),
+            "resource_model_id": plan["resource_model_id"],
             "nodes": len({a["node_id"] for a in attempts}), "arrays": len(pj.get("arrays") or []),
             "groups": groups if isinstance(groups, int) else len({a["group_id"] for a in attempts}),
             "waves": [w for w in pj.get("waves") or [] if isinstance(w, int)],

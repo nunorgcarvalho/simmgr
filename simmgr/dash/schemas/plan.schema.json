@@ -37,6 +37,13 @@
                 "null"
               ]
             },
+            "selection_text": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "the selection with sheet ids replaced by sheet names, for reading"
+            },
             "resource_model_id": {
               "type": [
                 "string",

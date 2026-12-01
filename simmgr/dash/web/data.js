@@ -70,7 +70,7 @@
     const u = url(route, params);
     if (EXPORT) {
       const hit = EXPORT.responses && EXPORT.responses[u];
-      if (hit === undefined) return Promise.reject(new ApiError(404, "Not part of this export", u));
+      if (hit === undefined) return Promise.reject(new ApiError(404, "This view is not part of the static export: filtered trees, custom levels and logs need the live server (simmgr dashboard).", u));
       return Promise.resolve(hit);
     }
     if (!(opts && opts.fresh) && cache.has(u)) return Promise.resolve(cache.get(u).data);
@@ -193,5 +193,6 @@
     return st;
   }
 
-  SD.data = { mode, can, url, get, api, invalidate, startPolling, onChanged, useApi, ApiError, pathParam };
+  const takenAt = EXPORT ? EXPORT.taken_at || null : null;
+  SD.data = { mode, takenAt, can, url, get, api, invalidate, startPolling, onChanged, useApi, ApiError, pathParam };
 })();

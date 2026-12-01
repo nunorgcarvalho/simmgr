@@ -78,7 +78,7 @@
           <td class="nowrap"><a href=${planHref(pid, [p.plan_id])} onClick=${(e) => e.stopPropagation()}><b>${p.plan_id}</b></a>
             <div class="faint" title=${p.created_at || ""}>${p.created_at ? P.fmtTime(p.created_at) : "–"}</div></td>
           <td class="nowrap"><span class="tag">${p.status}</span></td>
-          <td class="sel-cell"><code class="clip" title=${p.selection || ""}>${p.selection || "all"}</code>
+          <td class="sel-cell"><code class="clip" title=${p.selection || ""}>${p.selection_text || p.selection || "all"}</code>
             ${p.resource_model_id ? html`<div class="faint">model ${p.resource_model_id}</div>` : null}</td>
           <td class="num">${P.fmtInt(p.nodes)}</td>
           <td class="num">${P.fmtInt(p.groups)}</td>
@@ -218,7 +218,7 @@
         <div class="bigbar"><${P.StatusBar} counts=${p.counts} fluid=${true} width=${900} height=${12} title=${p.plan_id} live=${p.live} /></div>
         <${P.Legend} counts=${p.counts} />
         <dl class="kv" style=${{ marginTop: "12px" }}>
-          <dt>Selection</dt><dd><code>${p.selection || "all"}</code></dd>
+          <dt>Selection</dt><dd><code title=${p.selection || ""}>${p.selection_text || p.selection || "all"}</code></dd>
           <dt>Resource model</dt><dd>${p.resource_model_id || "–"}</dd>
           <dt>Size</dt><dd>${P.fmtInt(p.nodes)} nodes · ${P.fmtInt(p.groups)} groups · ${P.fmtInt(p.arrays)} arrays in ${d.waves.length} wave${d.waves.length === 1 ? "" : "s"}</dd>
           <dt>CPU hours</dt><dd><${P.UseBar} used=${p.cpu_hours_used} alloc=${p.cpu_hours_allocated} fmt=${P.fmtCpuH} width=${110} /> <span class="faint">used / allocated</span></dd>
