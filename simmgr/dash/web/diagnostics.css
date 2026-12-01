@@ -78,3 +78,4 @@
 .ptable { margin-top: 8px; }
 .panel-card .links { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 10px; }
 .kindtags { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.ptable .tblwrap { max-height: 420px; overflow: auto; }
