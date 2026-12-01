@@ -17,7 +17,7 @@ def test_schemas_are_valid_json_schema() -> None:
 
     names = v.schema_names()
     assert {"projects", "summary", "tree", "study", "node", "attempt", "log", "plans", "plan", "graph", "resources",
-            "results", "problems", "queue", "dimensions", "changed", "error", "snapshot", "common"} <= set(names)
+            "results", "problems", "queue", "dimensions", "changed", "refresh", "error", "snapshot", "common"} <= set(names)
     for name in names:
         Draft202012Validator.check_schema(json.loads((v.SCHEMAS_DIR / f"{name}.schema.json").read_text()))
 

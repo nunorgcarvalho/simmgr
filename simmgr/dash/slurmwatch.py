@@ -174,10 +174,11 @@ class SlurmWatch:
             return now - last >= FORCE_MIN_SECONDS
         return now - last >= QUERIES[name]
 
-    def refresh(self, force: bool = False, need: Iterable[str] = ("squeue",)) -> None:
-        """Run the queries in ``need`` that are due (all three when forced)."""
+    def refresh(self, force: bool = False, need: Iterable[str] = ("squeue",)) -> list[str]:
+        """Run the queries in ``need`` that are due (all three when forced); return those that ran."""
         if not self.enabled:
-            return
+            return []
+        before = len(self.calls)
         with self._lock:
             now = self.clock()
             if force:
@@ -216,6 +217,13 @@ class SlurmWatch:
                     self.fairshare = parse_sshare(out, self.user)
                     self.fairshare_raw = next((line for line in out.splitlines() if f"|{self.user}|" in line), None)
                     self.fairshare_as_of = self.wall()
+        return [c[0] for c in self.calls[before:]]
+
+    def next_force_in(self) -> float:
+        """Seconds until a forced refresh may run again (0 when it may run now)."""
+        if self._last_force is None:
+            return 0.0
+        return max(0.0, FORCE_MIN_SECONDS - (self.clock() - self._last_force))
 
     def _in_queue(self, job: str) -> bool:
         return any(j["array_job_id"] == job or j["raw_id"] == job for j in self.jobs or [])

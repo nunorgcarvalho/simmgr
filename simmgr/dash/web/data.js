@@ -126,6 +126,7 @@
     attempt: (pid, id) => get(P(pid) + "/attempt/" + encodeURIComponent(id)),
     log: (pid, attempt, stream, tail) => get(P(pid) + "/log", { attempt, stream, tail }),
     changed: (since) => get("/api/changed", { since }, { fresh: true }),
+    refresh: () => get("/api/refresh", {}, { fresh: true }),
   };
 
   /* ---------- polling: ask every 15 s whether anything changed, only while visible ---------- */
@@ -136,7 +137,7 @@
     if (!can("poll") || document.hidden) return;
     try {
       const r = await api.changed(since);
-      if (r && r.since !== undefined) since = r.since;
+      if (r && r.fingerprints) since = JSON.stringify(r.fingerprints);
       const changed = (r && r.changed) || [];
       if (changed.length) {
         changed.forEach((pid) => invalidate(pid));

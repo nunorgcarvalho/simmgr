@@ -115,23 +115,40 @@ def create_app(projects: Projects, token: str | None = None, slurm: SlurmWatch |
         return _json_response(request, overview.all_problems(projects, slurm))
 
     @app.get("/api/changed")
-    def api_changed(request: Request, since: str | None = None, refresh: int = 0):
-        if refresh and slurm is not None:
-            slurm.refresh(force=True)
+    def api_changed(request: Request, since: str | None = None):
+        """Which projects changed since the client's last answer. ``since`` is the ``fingerprints``
+        map of that answer, as JSON; without it nothing is reported as changed (a first poll)."""
         prints = {}
         for p in projects:
             try:
                 prints[p.id] = p.fingerprint()
             except ProjectUnreadable:
                 continue
-        try:
-            before = json.loads(since) if since and since.startswith("{") else {}
-        except ValueError:
-            before = {}
-        changed = sorted(pid for pid, fp in prints.items() if before.get(pid) != fp) if before else (
-            sorted(prints) if not since else sorted(pid for pid, fp in prints.items() if fp != since))
+        before: dict[str, Any] | None = None
+        if since:
+            try:
+                before = json.loads(since)
+            except ValueError:
+                return _error(400, "bad_request", "since must be the fingerprints map of an earlier answer, as JSON")
+            if not isinstance(before, dict):
+                return _error(400, "bad_request", "since must be a JSON object {project: fingerprint}")
+        changed = sorted(pid for pid, fp in prints.items() if before is not None and before.get(pid) != fp)
+        if before is not None:
+            changed += sorted(pid for pid in before if pid not in prints)
         return _json_response(request, {"now": overview.now_iso(), "since": since, "changed": changed,
                                         "fingerprints": prints})
+
+    @app.get("/api/refresh")
+    def api_refresh(request: Request):
+        """Ask Slurm now (every query of the fixed list), at most once per 10 seconds, and recompute
+        the overlays on the next request. Reads only; changes nothing in a project or on Slurm."""
+        ran = slurm.refresh(force=True) if slurm is not None else []
+        for p in projects:
+            p.expire_overlay()
+        return _json_response(request, {
+            "now": overview.now_iso(), "ran": ran, "available": slurm is not None,
+            "next_allowed_in_seconds": round(slurm.next_force_in(), 1) if slurm is not None else 0.0,
+            "slurm_as_of": slurm.queue()["as_of"] if slurm is not None else None})
 
     @app.get("/api/p/{pid}/summary")
     def api_summary(request: Request, pid: str):

@@ -25,7 +25,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 WEB = ROOT / "simmgr" / "dash" / "web"
-FIXTURE_DIRS = [ROOT / "tests" / "dash" / "fixtures", HERE / "fixtures"]
+FIXTURE_DIRS = [ROOT / "tests" / "dash" / "fixtures"]
 
 
 def request_key(raw: str) -> str:

@@ -210,6 +210,11 @@ class Project:
             self._overlay_at = now
             return self._overlay
 
+    def expire_overlay(self) -> None:
+        """Let the next request recompute the overlay (after a forced Slurm refresh)."""
+        with self._lock:
+            self._overlay_at = None
+
     def live_as_of(self) -> str | None:
         overlay = self._overlay
         return overlay.as_of if overlay is not None and overlay.available else None

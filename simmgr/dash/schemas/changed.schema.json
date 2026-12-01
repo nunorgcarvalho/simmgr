@@ -10,7 +10,8 @@
       "type": [
         "string",
         "null"
-      ]
+      ],
+      "description": "the fingerprints map of an earlier answer, as JSON, echoed; null on a first poll"
     },
     "changed": {
       "type": "array",
@@ -31,5 +32,6 @@
     "now",
     "since"
   ],
-  "title": "GET /api/changed: which projects' fingerprints changed"
+  "title": "GET /api/changed: which projects' fingerprints changed",
+  "description": "Send the 'fingerprints' of the previous answer, JSON-encoded, as 'since'; 'changed' lists the projects whose fingerprint differs (or that disappeared). Without 'since' nothing is reported as changed."
 }

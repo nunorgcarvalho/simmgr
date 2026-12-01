@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://simmgr.invalid/dash/schemas/refresh.schema.json",
+  "title": "GET /api/refresh: run the Slurm queries now (at most every 10 s) and recompute the overlays",
+  "type": "object",
+  "required": [
+    "now",
+    "ran",
+    "available",
+    "next_allowed_in_seconds",
+    "slurm_as_of"
+  ],
+  "properties": {
+    "now": {
+      "type": "string"
+    },
+    "ran": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "squeue",
+          "sacct",
+          "sshare"
+        ]
+      },
+      "description": "the queries that ran; empty when the last forced refresh was less than 10 s ago"
+    },
+    "available": {
+      "type": "boolean"
+    },
+    "next_allowed_in_seconds": {
+      "type": "number",
+      "minimum": 0
+    },
+    "slurm_as_of": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  }
+}

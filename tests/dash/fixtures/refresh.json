@@ -1,0 +1,11 @@
+{
+ "now": "2026-12-01T19:02:30+00:00",
+ "ran": [
+  "squeue",
+  "sacct",
+  "sshare"
+ ],
+ "available": true,
+ "next_allowed_in_seconds": 10.0,
+ "slurm_as_of": "2026-12-01T19:02:30+00:00"
+}

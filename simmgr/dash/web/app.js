@@ -320,9 +320,13 @@
 
     const refresh = useCallback(() => {
       setBusy(true);
-      D.invalidate(a.pid);
-      setVersion((v) => v + 1);
-      setTimeout(() => setBusy(false), 600);
+      // ask the server to run its Slurm queries now (rate-limited there), then reload what is shown
+      const done = () => {
+        D.invalidate(a.pid);
+        setVersion((v) => v + 1);
+        setTimeout(() => setBusy(false), 300);
+      };
+      (D.can("refresh") ? D.api.refresh() : Promise.resolve()).then(done, done);
     }, [a.pid]);
 
     useEffect(() => {

@@ -1,4 +1,5 @@
-"""The interface's fixtures validate, and (when Node and Playwright are present) its acceptance run passes."""
+"""The fixture server agrees with the page on request keys, and (when Node and Playwright are present) the
+interface's acceptance run passes. The fixtures themselves are validated by tests/dash/test_dash_schemas.py."""
 
 from __future__ import annotations
 
@@ -16,17 +17,6 @@ from simmgr.dash import validate as v
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import fixture_server  # noqa: E402
-
-
-def _extra():
-    index = json.loads((HERE / "fixtures" / "index.json").read_text())
-    for key, entry in index["responses"].items():
-        yield key, entry["file"], entry["schema"][: -len(".schema.json")]
-
-
-@pytest.mark.parametrize("key,file,schema", list(_extra()))
-def test_extra_fixture_validates(key: str, file: str, schema: str) -> None:
-    assert v.errors(schema, json.loads((HERE / "fixtures" / file).read_text())) == []
 
 
 def test_request_keys_are_normalized() -> None:

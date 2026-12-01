@@ -110,9 +110,33 @@
    "file": "dimensions.json",
    "schema": "dimensions.schema.json"
   },
-  "/api/changed?since=r929792-1764614848.0-plan_002-g1764615100.0": {
+  "/api/changed": {
    "file": "changed.json",
    "schema": "changed.schema.json"
+  },
+  "/api/changed?since=%7B%22demo%22%3A%220000000000000000%22%7D": {
+   "file": "changed_demo.json",
+   "schema": "changed.schema.json"
+  },
+  "/api/refresh": {
+   "file": "refresh.json",
+   "schema": "refresh.schema.json"
+  },
+  "/api/p/demo/tree?by=label.scenario%2Clabel.sweep%2Creplicate.population%2Ckind&path=%5B%22am_from_rm%22%2Cnull%5D&unit=node": {
+   "file": "tree_purpose_am_none.json",
+   "schema": "tree.schema.json"
+  },
+  "/api/p/demo/tree?by=label.scenario%2Clabel.sweep%2Creplicate.population%2Ckind&path=%5B%22am_from_rm%22%2Cnull%2C0%5D&unit=node": {
+   "file": "tree_purpose_am_none_0.json",
+   "schema": "tree.schema.json"
+  },
+  "/api/p/demo/tree?by=label.scenario%2Clabel.sweep%2Creplicate.population%2Ckind&path=%5B%22am_from_rm%22%2Cnull%2C0%2C%22measure%22%5D&unit=node": {
+   "file": "tree_purpose_am_none_0_measure.json",
+   "schema": "tree.schema.json"
+  },
+  "/api/p/demo/log?attempt=cc03msr000000003_a1&stream=out&tail=200": {
+   "file": "log_out.json",
+   "schema": "log.schema.json"
   }
  },
  "errors": {

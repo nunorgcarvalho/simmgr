@@ -17,4 +17,11 @@ Conventions in every response:
 - `live: true` marks a value that comes from the live overlay (not yet collected), with
   `live_note` saying why.
 - Project responses carry `project`, `fingerprint`, `registry_as_of`, `live_as_of`.
-- Errors are `{"error": {"code", "message"}}` with HTTP 400, 401, 403, 404 or 413.
+- Errors are `{"error": {"code", "message"}}` with HTTP 400, 401, 403, 404 or 409 (a project that
+  cannot be read).
+- `/api/changed?since=` takes the `fingerprints` map of the previous answer, JSON-encoded, and
+  lists the projects whose fingerprint differs; the first poll sends no `since`.
+- `/api/refresh` runs the Slurm queries now (at most every 10 s) and lets the overlays recompute.
+
+The files are static and hand-maintained; `test_dash_schemas.py` validates every one, and the
+server's tests validate real responses against the same schemas.
