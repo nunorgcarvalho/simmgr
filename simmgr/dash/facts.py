@@ -139,7 +139,7 @@ class Facts:
             plan["json"] = _read_json(directory / "plan.json") if directory else None
             plan["wave_of_array"] = {a.get("array_id"): a.get("wave") for a in (plan["json"] or {}).get("arrays", [])}
             for row in _read_tsv(directory / "resource_assessment.tsv") if directory else []:
-                if row.get("attempt_id") and row.get("row_type", "attempt") in ("", "attempt", None):
+                if row.get("attempt_id") and row.get("row_type") != "group":
                     f.assessment[row["attempt_id"]] = row
         return f
 
