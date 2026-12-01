@@ -10,14 +10,16 @@ from typing import Any, Callable
 from . import status as st
 from .canonical import parse_params_json
 from .config import configured_path, load_project_config, registry_path
-from .flat import flat_run_rows
 from .logging_utils import append_jsonl, read_jsonl
+from .query_runs import node_rows
 from .registry import connect, rows
 from .time_utils import utc_now
 from .tsv import read_tsv
 
 PLAN_FILES = [
-    "selected_runs.tsv",
+    "plan.json",
+    "selected_nodes.tsv",
+    "skipped_nodes.tsv",
     "resource_predictions.tsv",
     "resource_assessment.tsv",
     "groups.tsv",
@@ -76,7 +78,7 @@ def overview(config: dict[str, Any]) -> dict[str, Any]:
 def run_rows(config: dict[str, Any], include_params: bool = True) -> list[dict[str, Any]]:
     """Flat runs (nodes of kind ``run``). ``run_id`` is a copy of ``node_id`` kept for the deferred front end."""
     with connect(registry_path(config)) as conn:
-        data = flat_run_rows(conn, config)
+        data = node_rows(conn, config)
     for item in data:
         item["run_id"] = item["node_id"]
     if not include_params:
@@ -155,7 +157,7 @@ def plan_rows(config: dict[str, Any]) -> list[dict[str, Any]]:
                 "plan_path": str(plan_dir),
                 "created_at": row.get("created_at") or summary.get("created_at", ""),
                 "status": row.get("status") or "created",
-                "selected_runs": summary.get("selected_runs", _tsv_count(plan_dir / "selected_runs.tsv")),
+                "selected_nodes": _tsv_count(plan_dir / "selected_nodes.tsv"),
                 "groups": summary.get("groups", _unique_tsv_count(plan_dir / "groups.tsv", "group_id")),
                 "arrays": summary.get("arrays", _unique_tsv_count(plan_dir / "arrays.tsv", "array_id")),
                 "submitted": "yes" if (plan_dir / "submission.tsv").exists() else "no",

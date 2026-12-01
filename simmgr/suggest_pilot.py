@@ -8,12 +8,10 @@ from typing import Any
 import numpy as np
 
 from . import status as st
-from .canonical import parse_params_json
-from .config import configured_path, load_project_config, project_path, registry_path
-from .mini_yaml import load_yaml
-from .flat import flat_run_rows
-from .registry import connect
-from .resources import _feature_matrix, _standardize_matrix
+from .canonical import canonical_json
+from .config import configured_path, load_project_config, registry_path
+from .registry import connect, rows
+from .resources import _feature_config, _feature_matrix, _standardize_matrix, node_features
 from .tsv import read_tsv, write_tsv
 
 PILOT_RE = re.compile(r"^pilot_(\d+)\.tsv$")
@@ -25,44 +23,38 @@ def suggest_pilot(
     output: str | Path | None = None,
     seed: int | None = None,
     global_config: str | Path | None = None,
+    kind: str | None = None,
 ) -> Path:
+    """Pick up to ``n_runs`` unfinished nodes spread over feature space (maximin), as a node list.
+
+    Nodes of one kind with identical features count once (they would cost the same: replicates),
+    represented by the lowest node id. Plan the pilot with ``simmgr plan --nodes-file <file>``.
+    """
     if n_runs < 1:
         raise ValueError("n_runs must be at least 1")
     config = load_project_config(project_config, global_config)
-    spec = load_yaml(project_path(config, config["paths"]["simulation_spec"]))
-    feature_cfg = spec.get("resource_model", {})
+    feature_cfg = _feature_config(config)
     rng = random.Random(seed if seed is not None else int(config.get("randomness", {}).get("project_seed", 0)))
-    candidates = _eligible_param_sets(config)
+    candidates = _eligible_nodes(config, kind)
     if not candidates:
-        raise SystemExit("No parameter sets have an unfinished replicate available")
+        raise SystemExit("No unfinished nodes are available for a pilot")
     selected = _maximin_sample(candidates, feature_cfg, min(n_runs, len(candidates)), rng)
     out = _resolve_output_path(config, output)
     write_tsv(out, [{"node_id": item["node_id"]} for item in selected], ["node_id"])
     return out
 
 
-def _eligible_param_sets(config: dict[str, Any]) -> list[dict[str, Any]]:
+def _eligible_nodes(config: dict[str, Any], kind: str | None) -> list[dict[str, Any]]:
     with connect(registry_path(config)) as conn:
-        data = sorted(flat_run_rows(conn, config), key=lambda r: (r["param_set_id"], r["replicate"]))
-    by_param_set: dict[str, list[dict[str, Any]]] = {}
-    for row in data:
-        by_param_set.setdefault(row["param_set_id"], []).append(row)
-    candidates = []
-    for param_set_id, run_rows in by_param_set.items():
-        unfinished = [row for row in run_rows if row["status"] != st.SUCCEEDED]
-        if not unfinished:
-            continue
-        chosen = min(unfinished, key=lambda row: int(row["replicate"]))
-        candidates.append(
-            {
-                "node_id": chosen["node_id"],
-                "param_set_id": param_set_id,
-                "replicate": int(chosen["replicate"]),
-                "params_json": chosen["params_json"],
-                "params": parse_params_json(chosen["params_json"]),
-            }
-        )
-    return sorted(candidates, key=lambda row: row["node_id"])
+        data = rows(conn, "SELECT id, kind, status FROM nodes ORDER BY id")
+        unfinished = [r for r in data if r["status"] != st.SUCCEEDED and (kind is None or r["kind"] == kind)]
+        features = node_features(config, conn, [r["id"] for r in unfinished])
+    chosen: dict[tuple[str, str], dict[str, Any]] = {}
+    for r in unfinished:
+        info = features[r["id"]]
+        key = (info["kind"], canonical_json(info["features"]))
+        chosen.setdefault(key, {"node_id": r["id"], "kind": info["kind"], "params": info["features"]})
+    return sorted(chosen.values(), key=lambda row: row["node_id"])
 
 
 def _maximin_sample(

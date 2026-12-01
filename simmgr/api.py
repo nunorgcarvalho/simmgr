@@ -1,21 +1,19 @@
 from __future__ import annotations
 
-from .build_manifest import build_manifest
-from .collect_status import collect_status
+from .collect import collect
 from .export_registry import export_registry
-from .ingest_manifest import ingest_manifest
-from .plan_jobs import plan_jobs
+from .localrun import run_local
 from .resources import learn_resources
-from .submit_jobs import submit_jobs
+from .scheduler import make_plan, run_until_done, submit_plan
 from .suggest_pilot import suggest_pilot
 
 __all__ = [
-    "build_manifest",
-    "collect_status",
+    "collect",
     "export_registry",
-    "ingest_manifest",
     "learn_resources",
-    "plan_jobs",
-    "submit_jobs",
+    "make_plan",
+    "run_local",
+    "run_until_done",
+    "submit_plan",
     "suggest_pilot",
 ]

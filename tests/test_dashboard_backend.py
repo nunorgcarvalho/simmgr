@@ -5,23 +5,15 @@ import json
 from pathlib import Path
 from urllib.parse import urlencode
 
-from simmgr.build_manifest import build_manifest
 from simmgr.dashboard import create_app
-from simmgr.ingest_manifest import ingest_manifest
-from simmgr.init_project import init_project
 from simmgr.logging_utils import append_jsonl
-from simmgr.plan_jobs import plan_jobs
 from simmgr.registry import connect
+
+from dashboard_helpers import dashboard_project
 
 
 def _project(tmp_path: Path) -> Path:
-    project = tmp_path / "project"
-    init_project(project)
-    config_path = project / "project_config.yaml"
-    manifest = build_manifest(config_path)
-    ingest_manifest(config_path, manifest)
-    plan_jobs(config_path, status="pending", generous_resources=True, one_run_per_group=True)
-    return config_path
+    return dashboard_project(tmp_path)[0]
 
 
 def test_fastapi_dashboard_core_endpoints(tmp_path: Path) -> None:

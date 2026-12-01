@@ -40,13 +40,11 @@ class LogReadRequest(BaseModel):
 
 
 class PlanJobsRequest(BaseModel):
-    where: str | None = None
-    status: str | None = None
-    pilot_set: str | None = None
+    kinds: list[str] | None = None
+    chain: bool = False
     resource_model: str | None = None
     retry_policy: Literal["oom", "timeout"] | None = None
-    generous_resources: bool = False
-    one_run_per_group: bool = False
+    one_node_per_group: bool = False
 
 
 class SubmitJobsRequest(BaseModel):
@@ -57,11 +55,6 @@ class SubmitJobsRequest(BaseModel):
 
 class CollectStatusRequest(BaseModel):
     plan: str | None = None
-    attempt: str | None = None
-
-
-class IngestManifestRequest(BaseModel):
-    manifest: str = "latest"
 
 
 class CommandRecord(BaseModel):

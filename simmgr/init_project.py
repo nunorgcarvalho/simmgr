@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .config import DEFAULT_SIMULATION_SPEC, load_global_config, make_default_project_config
+from .config import load_global_config, make_default_project_config
 from .mini_yaml import write_yaml
 from .registry import initialize
 from .state import DEFAULT_STATE, save_state
@@ -35,7 +35,6 @@ def init_project(project_root: str | Path | None = None, global_config: str | Pa
     (root / paths["registry_dir"] / "exports").mkdir(parents=True, exist_ok=True)
 
     write_yaml(config_path, config)
-    write_yaml(root / "simulation_spec.yaml", DEFAULT_SIMULATION_SPEC)
     save_state(root / paths["state_dir"] / "simmgr_state.json", DEFAULT_STATE)
     write_tsv(root / paths["pilot_sets_dir"] / "pilot_001.tsv", [], ["node_id"])
     initialize(root / paths["registry_dir"] / "simmgr.sqlite")
