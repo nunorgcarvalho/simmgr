@@ -1,0 +1,71 @@
+{
+ "project": "demo",
+ "fingerprint": "r929792-1764614848.0-plan_002-g1764615100.0",
+ "registry_as_of": "2026-12-01T18:47:28+00:00",
+ "live_as_of": "2026-12-01T19:02:10+00:00",
+ "plans": [
+  {
+   "plan_id": "plan_002",
+   "created_at": "2026-12-01T18:40:01+00:00",
+   "submitted_at": "2026-12-01T18:40:02+00:00",
+   "status": "submitted",
+   "selection": "sheet=demo-sweep",
+   "resource_model_id": "fallback",
+   "nodes": 3,
+   "arrays": 2,
+   "groups": 3,
+   "waves": [
+    1,
+    2
+   ],
+   "cpu_hours_allocated": 1.5,
+   "cpu_hours_used": 0.0,
+   "flags": {
+    "chain": true,
+    "retry_failed": false
+   },
+   "counts": {
+    "done": 0,
+    "running": 2,
+    "queued": 1,
+    "pending": 0,
+    "blocked": 0,
+    "failed": 0,
+    "total": 3
+   },
+   "live": 1
+  },
+  {
+   "plan_id": "plan_001",
+   "created_at": "2026-12-01T18:13:35+00:00",
+   "submitted_at": "2026-12-01T18:13:36+00:00",
+   "status": "submitted",
+   "selection": "sheet=demo-core",
+   "resource_model_id": "fallback",
+   "nodes": 8,
+   "arrays": 3,
+   "groups": 7,
+   "waves": [
+    2,
+    3,
+    3
+   ],
+   "cpu_hours_allocated": 2.167,
+   "cpu_hours_used": 0.0919,
+   "flags": {
+    "chain": true,
+    "retry_failed": false
+   },
+   "counts": {
+    "done": 7,
+    "running": 0,
+    "queued": 0,
+    "pending": 0,
+    "blocked": 0,
+    "failed": 1,
+    "total": 8
+   },
+   "live": 0
+  }
+ ]
+}

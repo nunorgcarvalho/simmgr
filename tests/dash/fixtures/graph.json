@@ -1,0 +1,88 @@
+{
+ "project": "demo",
+ "fingerprint": "r929792-1764614848.0-plan_002-g1764615100.0",
+ "registry_as_of": "2026-12-01T18:47:28+00:00",
+ "live_as_of": "2026-12-01T19:02:10+00:00",
+ "where": "ancestors-of=cc06msr000000006 or node=cc06msr000000006 or descendants-of=aa02pop000000002",
+ "size": 6,
+ "limit": 400,
+ "refused": false,
+ "reason": null,
+ "nodes": [
+  {
+   "node": "aa02pop000000002",
+   "kind": "population",
+   "status": "succeeded",
+   "state": "done",
+   "live": false,
+   "column": 0
+  },
+  {
+   "node": "bb03trt000000003",
+   "kind": "traits",
+   "status": "succeeded",
+   "state": "done",
+   "live": false,
+   "column": 1
+  },
+  {
+   "node": "bb04trt000000004",
+   "kind": "traits",
+   "status": "running",
+   "state": "running",
+   "live": true,
+   "column": 1
+  },
+  {
+   "node": "cc04msr000000004",
+   "kind": "measure",
+   "status": "submitted",
+   "state": "queued",
+   "live": false,
+   "column": 2
+  },
+  {
+   "node": "cc05msr000000005",
+   "kind": "measure",
+   "status": "running",
+   "state": "running",
+   "live": false,
+   "column": 2
+  },
+  {
+   "node": "cc06msr000000006",
+   "kind": "measure",
+   "status": "waiting",
+   "state": "pending",
+   "live": false,
+   "column": 2
+  }
+ ],
+ "edges": [
+  {
+   "child": "bb03trt000000003",
+   "input": "population",
+   "parent": "aa02pop000000002"
+  },
+  {
+   "child": "bb04trt000000004",
+   "input": "population",
+   "parent": "aa02pop000000002"
+  },
+  {
+   "child": "cc04msr000000004",
+   "input": "traits",
+   "parent": "bb03trt000000003"
+  },
+  {
+   "child": "cc05msr000000005",
+   "input": "traits",
+   "parent": "bb03trt000000003"
+  },
+  {
+   "child": "cc06msr000000006",
+   "input": "traits",
+   "parent": "bb04trt000000004"
+  }
+ ]
+}

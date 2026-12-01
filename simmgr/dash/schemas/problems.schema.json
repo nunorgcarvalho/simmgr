@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://simmgr.invalid/dash/schemas/problems.schema.json",
+  "type": "object",
+  "properties": {
+    "generated_at": {
+      "type": "string"
+    },
+    "problems": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/problem"
+      }
+    }
+  },
+  "required": [
+    "generated_at",
+    "problems"
+  ],
+  "title": "GET /api/p/{pid}/problems and /api/problems: problems with commands (4.1)"
+}

@@ -1,0 +1,21 @@
+{
+ "project": "demo",
+ "fingerprint": "r929792-1764614848.0-plan_002-g1764615100.0",
+ "registry_as_of": "2026-12-01T18:47:28+00:00",
+ "live_as_of": "2026-12-01T19:02:10+00:00",
+ "attempt": "cc03msr000000003_a1",
+ "stream": "out",
+ "path": "logs/slurm/plan_001_array_003.61433626_3.out",
+ "size": 812,
+ "tail": 200,
+ "truncated": false,
+ "lines": [
+  "simmgr run-node-group: group_00007 of plan_001, 1 node",
+  "node cc03msr000000003 (measure): claimed",
+  "node cc03msr000000003 (measure): loading parent traits",
+  "node cc03msr000000003 (measure): estimating, n_sample=2000"
+ ],
+ "shared_by": [
+  "cc03msr000000003"
+ ]
+}

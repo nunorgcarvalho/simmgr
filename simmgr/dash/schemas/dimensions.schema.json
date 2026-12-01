@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://simmgr.invalid/dash/schemas/dimensions.schema.json",
+  "allOf": [
+    {
+      "$ref": "common.schema.json#/$defs/freshness"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "dimensions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "family": {
+                "enum": [
+                  "sheet",
+                  "set",
+                  "study",
+                  "axis",
+                  "replicate",
+                  "label",
+                  "node",
+                  "status",
+                  "packing",
+                  "verdict"
+                ]
+              },
+              "units": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "node",
+                    "attempt"
+                  ]
+                }
+              },
+              "filterable": {
+                "type": "boolean"
+              },
+              "values": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "$ref": "common.schema.json#/$defs/dimension_key"
+                    },
+                    "count": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "count",
+                    "value"
+                  ]
+                }
+              },
+              "values_truncated": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "family",
+              "filterable",
+              "name",
+              "units",
+              "values",
+              "values_truncated"
+            ]
+          }
+        },
+        "presets": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/hierarchy"
+          }
+        },
+        "filter_fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "dimensions",
+        "filter_fields",
+        "presets"
+      ],
+      "title": "GET /api/p/{pid}/dimensions: dimensions for the chips and filter box"
+    }
+  ]
+}

@@ -1,0 +1,721 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://simmgr.invalid/dash/schemas/common.schema.json",
+  "title": "Definitions shared by the dashboard's responses",
+  "$defs": {
+    "state": {
+      "enum": [
+        "done",
+        "running",
+        "queued",
+        "pending",
+        "blocked",
+        "failed"
+      ],
+      "description": "One of the six status groups of design 2.2."
+    },
+    "counts": {
+      "type": "object",
+      "properties": {
+        "done": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "running": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "queued": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "pending": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "blocked": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "blocked",
+        "done",
+        "failed",
+        "pending",
+        "queued",
+        "running",
+        "total"
+      ],
+      "additionalProperties": false,
+      "description": "Units per status group; total is the number of distinct units."
+    },
+    "freshness": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string"
+        },
+        "fingerprint": {
+          "type": "string"
+        },
+        "registry_as_of": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "ISO 8601 time, UTC, or null when unknown"
+        },
+        "live_as_of": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "ISO 8601 time, UTC, or null when unknown"
+        }
+      },
+      "required": [
+        "fingerprint",
+        "live_as_of",
+        "project",
+        "registry_as_of"
+      ],
+      "description": "Every project-scoped response carries these."
+    },
+    "command": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "command": {
+          "type": "string"
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "command",
+        "label"
+      ],
+      "description": "A command to copy (version 1 runs nothing)."
+    },
+    "link": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "href": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "href",
+        "label"
+      ],
+      "additionalProperties": false
+    },
+    "sidecar_error": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "line": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "file",
+        "message"
+      ]
+    },
+    "dimension_key": {
+      "type": [
+        "string",
+        "number",
+        "boolean",
+        "null"
+      ],
+      "description": "A dimension value; null means the unit has no value (shown as '(none)')."
+    },
+    "allocation": {
+      "type": "object",
+      "properties": {
+        "time_minutes": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "ram_gb": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "cpus": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "cpus",
+        "ram_gb",
+        "time_minutes"
+      ]
+    },
+    "usage": {
+      "type": "object",
+      "properties": {
+        "elapsed_seconds": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "max_rss_gb": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "max_rss_source": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "elapsed_seconds",
+        "max_rss_gb",
+        "max_rss_source"
+      ],
+      "description": "max_rss_source is worker, slurm or group_peak (an upper bound) or null."
+    },
+    "attempt_row": {
+      "type": "object",
+      "properties": {
+        "attempt_id": {
+          "type": "string"
+        },
+        "node": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "status": {
+          "type": "string"
+        },
+        "state": {
+          "$ref": "common.schema.json#/$defs/state"
+        },
+        "live": {
+          "type": "boolean"
+        },
+        "live_note": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "plan": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "wave": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "array": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "group_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "slurm_job_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "slurm_array_task_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "allocated": {
+          "$ref": "common.schema.json#/$defs/allocation"
+        },
+        "used": {
+          "$ref": "common.schema.json#/$defs/usage"
+        },
+        "submitted_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "ISO 8601 time, UTC, or null when unknown"
+        },
+        "started_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "ISO 8601 time, UTC, or null when unknown"
+        },
+        "ended_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "ISO 8601 time, UTC, or null when unknown"
+        },
+        "exit_code": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "exit_reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "verdict": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "allocated",
+        "array",
+        "attempt",
+        "attempt_id",
+        "ended_at",
+        "exit_code",
+        "exit_reason",
+        "group_id",
+        "kind",
+        "live",
+        "live_note",
+        "node",
+        "plan",
+        "slurm_array_task_id",
+        "slurm_job_id",
+        "started_at",
+        "state",
+        "status",
+        "submitted_at",
+        "used",
+        "verdict",
+        "wave"
+      ],
+      "description": "One attempt; status is simmgr's exact status, state its group; live marks overlay values."
+    },
+    "node_ref": {
+      "type": "object",
+      "properties": {
+        "node": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "state": {
+          "$ref": "common.schema.json#/$defs/state"
+        },
+        "live": {
+          "type": "boolean"
+        },
+        "input": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "live",
+        "node",
+        "state",
+        "status"
+      ]
+    },
+    "tree_row": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "$ref": "common.schema.json#/$defs/dimension_key"
+        },
+        "dimension": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "counts": {
+          "$ref": "common.schema.json#/$defs/counts"
+        },
+        "live": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "studies": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "shared": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "elapsed_seconds": {
+          "type": "number"
+        },
+        "allocated_cpu_hours": {
+          "type": "number"
+        },
+        "used_cpu_hours": {
+          "type": "number"
+        },
+        "peak_rss_gb": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "last_change": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "ISO 8601 time, UTC, or null when unknown"
+        },
+        "problems": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "has_children": {
+          "type": "boolean"
+        },
+        "squares": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "common.schema.json#/$defs/state"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "href": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "allocated_cpu_hours",
+        "counts",
+        "dimension",
+        "elapsed_seconds",
+        "has_children",
+        "href",
+        "key",
+        "label",
+        "last_change",
+        "live",
+        "peak_rss_gb",
+        "problems",
+        "shared",
+        "squares",
+        "studies",
+        "used_cpu_hours"
+      ],
+      "description": "One child of a tree level. shared: units also counted under a sibling row. squares: one state per unit, in a stable order, when there are at most 60 units."
+    },
+    "leaf_node": {
+      "type": "object",
+      "properties": {
+        "study": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "node": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "role": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status": {
+          "type": "string"
+        },
+        "state": {
+          "$ref": "common.schema.json#/$defs/state"
+        },
+        "live": {
+          "type": "boolean"
+        },
+        "live_note": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "attempts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "latest_attempt": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/attempt_row"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "elapsed_seconds": {
+          "type": "number"
+        },
+        "peak_rss_gb": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "peak_rss_source": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "last_change": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "ISO 8601 time, UTC, or null when unknown"
+        },
+        "problem": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "attempts",
+        "elapsed_seconds",
+        "kind",
+        "last_change",
+        "latest_attempt",
+        "live",
+        "live_note",
+        "node",
+        "peak_rss_gb",
+        "peak_rss_source",
+        "problem",
+        "role",
+        "state",
+        "status",
+        "study"
+      ],
+      "description": "A (study, node) pair at the last level (unit node)."
+    },
+    "problem": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string"
+        },
+        "code": {
+          "enum": [
+            "oom",
+            "timeout",
+            "at_ceiling",
+            "tool_error",
+            "attempts_exhausted",
+            "blocked",
+            "finished_with_errors",
+            "plan_partly_submitted",
+            "stale_claim",
+            "ended_not_collected",
+            "pending_long",
+            "other_version",
+            "time_capped",
+            "sidecar_error"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "detail": {
+          "type": "string"
+        },
+        "severity": {
+          "enum": [
+            "error",
+            "warning",
+            "info"
+          ]
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "up to 50 node ids"
+        },
+        "where": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "command": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/command"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "evidence": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "code",
+        "command",
+        "count",
+        "detail",
+        "nodes",
+        "project",
+        "severity",
+        "title",
+        "where"
+      ]
+    },
+    "hierarchy": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "by": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "unit": {
+          "enum": [
+            "node",
+            "attempt"
+          ]
+        },
+        "builtin": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "builtin",
+        "by",
+        "name",
+        "unit"
+      ]
+    },
+    "error": {
+      "type": "object",
+      "properties": {
+        "error": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "message"
+          ]
+        }
+      },
+      "required": [
+        "error"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

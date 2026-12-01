@@ -1,0 +1,85 @@
+{
+ "project": "demo",
+ "fingerprint": "r929792-1764614848.0-plan_002-g1764615100.0",
+ "registry_as_of": "2026-12-01T18:47:28+00:00",
+ "live_as_of": "2026-12-01T19:02:10+00:00",
+ "kinds": [
+  {
+   "kind": "population",
+   "nodes": 2,
+   "done": 2,
+   "n_records": null,
+   "n_errors": null
+  },
+  {
+   "kind": "traits",
+   "nodes": 4,
+   "done": 3,
+   "n_records": null,
+   "n_errors": null
+  },
+  {
+   "kind": "measure",
+   "nodes": 6,
+   "done": 2,
+   "n_records": 24,
+   "n_errors": 0
+  }
+ ],
+ "panels": [
+  {
+   "schema": "simmgr.panel/1",
+   "title": "Verification",
+   "updated_at": "2026-12-01T18:50:00+00:00",
+   "source": "demo judge, plan 5368eb47",
+   "tiles": [
+    {
+     "label": "claims confirmed",
+     "value": 2,
+     "status": "done"
+    },
+    {
+     "label": "inconclusive",
+     "value": 1,
+     "status": "attention"
+    }
+   ],
+   "tables": [
+    {
+     "title": "By scenario",
+     "columns": [
+      "scenario",
+      "holds",
+      "inconclusive"
+     ],
+     "rows": [
+      [
+       {
+        "text": "rm",
+        "href": "https://example.invalid/report/index.html#scenario-rm"
+       },
+       2,
+       0
+      ],
+      [
+       {
+        "text": "am_from_rm",
+        "href": "https://example.invalid/report/index.html#scenario-am_from_rm",
+        "status": "attention"
+       },
+       0,
+       1
+      ]
+     ]
+    }
+   ],
+   "links": [
+    {
+     "label": "Full report",
+     "href": "https://example.invalid/report/index.html"
+    }
+   ]
+  }
+ ],
+ "panel_errors": []
+}

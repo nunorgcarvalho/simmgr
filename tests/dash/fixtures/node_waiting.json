@@ -1,0 +1,77 @@
+{
+ "project": "demo",
+ "fingerprint": "r929792-1764614848.0-plan_002-g1764615100.0",
+ "registry_as_of": "2026-12-01T18:47:28+00:00",
+ "live_as_of": "2026-12-01T19:02:10+00:00",
+ "node": {
+  "node": "cc06msr000000006",
+  "digest": "cc06msr000000006000000000000000000000000000000000000000000000000",
+  "kind": "measure",
+  "tool": "demo.tool:tool",
+  "schema": "demo.measure/1",
+  "behavior": 1,
+  "status": "waiting",
+  "state": "pending",
+  "live": false,
+  "live_note": null,
+  "attempt_count": 0,
+  "artifact_path": null,
+  "first_seen_at": "2026-12-01T18:13:34+00:00",
+  "updated_at": "2026-12-01T18:13:34+00:00",
+  "tool_version": null
+ },
+ "explain": {
+  "text": "waiting for traits bb04trt000000004, which is running (live: not yet collected)",
+  "refs": [
+   {
+    "node": "bb04trt000000004",
+    "kind": "traits",
+    "status": "running",
+    "state": "running",
+    "live": true,
+    "input": "traits"
+   }
+  ]
+ },
+ "parents": [
+  {
+   "node": "bb04trt000000004",
+   "kind": "traits",
+   "status": "running",
+   "state": "running",
+   "live": true,
+   "input": "traits"
+  }
+ ],
+ "children": [],
+ "studies": {
+  "total": 1,
+  "items": [
+   {
+    "study": "s6a0000000000006",
+    "role": "measure:main",
+    "set": "sweep/moderate_am",
+    "sheet": "demo-sweep"
+   }
+  ]
+ },
+ "spec": {
+  "estimator": "he",
+  "n_sample": 2000,
+  "traits": {
+   "$ref": "traits"
+  }
+ },
+ "axis_paths": [],
+ "result": null,
+ "attempts": [],
+ "timeline": [],
+ "claim": null,
+ "commands": [
+  {
+   "label": "Run locally",
+   "command": "simmgr run-node --project-config /scratch/demo/project/project_config.yaml --node cc06msr000000006",
+   "note": null
+  }
+ ]
+}

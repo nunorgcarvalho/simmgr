@@ -1,0 +1,173 @@
+{
+ "project": "demo",
+ "fingerprint": "r929792-1764614848.0-plan_002-g1764615100.0",
+ "registry_as_of": "2026-12-01T18:47:28+00:00",
+ "live_as_of": "2026-12-01T19:02:10+00:00",
+ "kinds": [
+  {
+   "kind": "population",
+   "attempts": 2,
+   "points": [
+    {
+     "node": "aa01pop000000001",
+     "attempt_id": "aa01pop000000001_a1",
+     "plan": "plan_001",
+     "predicted_time_minutes": 1.0,
+     "observed_time_minutes": 0.1683,
+     "allocated_time_minutes": 5,
+     "predicted_ram_gb": 2.0,
+     "observed_ram_gb": 2.1,
+     "allocated_ram_gb": 4.0,
+     "max_rss_source": "worker",
+     "verdict": "ok"
+    },
+    {
+     "node": "aa02pop000000002",
+     "attempt_id": "aa02pop000000002_a1",
+     "plan": "plan_001",
+     "predicted_time_minutes": 1.0,
+     "observed_time_minutes": 0.2667,
+     "allocated_time_minutes": 5,
+     "predicted_ram_gb": 2.0,
+     "observed_ram_gb": 2.4,
+     "allocated_ram_gb": 4.0,
+     "max_rss_source": "worker",
+     "verdict": "ok"
+    }
+   ],
+   "verdicts": {
+    "ok": 2
+   },
+   "cpu_hours_allocated": 0.167,
+   "cpu_hours_used": 0.0072,
+   "suggestion": {
+    "time_minutes": 5,
+    "ram_gb": 3,
+    "n": 2,
+    "formula": "95th percentile of observed x safety multiplier (time 1.25, RAM 1.25), rounded up"
+   }
+  },
+  {
+   "kind": "traits",
+   "attempts": 3,
+   "points": [
+    {
+     "node": "bb01trt000000001",
+     "attempt_id": "bb01trt000000001_a1",
+     "plan": "plan_001",
+     "predicted_time_minutes": 1.0,
+     "observed_time_minutes": 0.0433,
+     "allocated_time_minutes": 30,
+     "predicted_ram_gb": 2.0,
+     "observed_ram_gb": 0.6,
+     "allocated_ram_gb": 4.0,
+     "max_rss_source": "slurm",
+     "verdict": "over_allocated"
+    },
+    {
+     "node": "bb02trt000000002",
+     "attempt_id": "bb02trt000000002_a1",
+     "plan": "plan_001",
+     "predicted_time_minutes": 1.0,
+     "observed_time_minutes": 0.0483,
+     "allocated_time_minutes": 30,
+     "predicted_ram_gb": 2.0,
+     "observed_ram_gb": 0.6,
+     "allocated_ram_gb": 4.0,
+     "max_rss_source": "group_peak",
+     "verdict": "over_allocated"
+    },
+    {
+     "node": "bb03trt000000003",
+     "attempt_id": "bb03trt000000003_a1",
+     "plan": "plan_001",
+     "predicted_time_minutes": 1.0,
+     "observed_time_minutes": 0.0367,
+     "allocated_time_minutes": 30,
+     "predicted_ram_gb": 2.0,
+     "observed_ram_gb": 0.5,
+     "allocated_ram_gb": 4.0,
+     "max_rss_source": "slurm",
+     "verdict": "over_allocated"
+    }
+   ],
+   "verdicts": {
+    "over_allocated": 3
+   },
+   "cpu_hours_allocated": 1.5,
+   "cpu_hours_used": 0.0021,
+   "suggestion": {
+    "time_minutes": 5,
+    "ram_gb": 3,
+    "n": 3,
+    "formula": "95th percentile of observed x safety multiplier (time 1.25, RAM 1.25), rounded up"
+   }
+  },
+  {
+   "kind": "measure",
+   "attempts": 3,
+   "points": [
+    {
+     "node": "cc01msr000000001",
+     "attempt_id": "cc01msr000000001_a1",
+     "plan": "plan_001",
+     "predicted_time_minutes": 1.0,
+     "observed_time_minutes": 1.2533,
+     "allocated_time_minutes": 10,
+     "predicted_ram_gb": 2.0,
+     "observed_ram_gb": 1.9,
+     "allocated_ram_gb": 4.0,
+     "max_rss_source": "worker",
+     "verdict": "ok"
+    },
+    {
+     "node": "cc02msr000000002",
+     "attempt_id": "cc02msr000000002_a1",
+     "plan": "plan_001",
+     "predicted_time_minutes": 1.0,
+     "observed_time_minutes": 1.6633,
+     "allocated_time_minutes": 10,
+     "predicted_ram_gb": 2.0,
+     "observed_ram_gb": 2.0,
+     "allocated_ram_gb": 4.0,
+     "max_rss_source": "worker",
+     "verdict": "ok"
+    },
+    {
+     "node": "cc03msr000000003",
+     "attempt_id": "cc03msr000000003_a1",
+     "plan": "plan_001",
+     "predicted_time_minutes": 1.0,
+     "observed_time_minutes": 2.0333,
+     "allocated_time_minutes": 10,
+     "predicted_ram_gb": 2.0,
+     "observed_ram_gb": 4.0,
+     "allocated_ram_gb": 4.0,
+     "max_rss_source": "slurm",
+     "verdict": "oom"
+    }
+   ],
+   "verdicts": {
+    "ok": 2,
+    "oom": 1
+   },
+   "cpu_hours_allocated": 0.5,
+   "cpu_hours_used": 0.0825,
+   "suggestion": {
+    "time_minutes": 5,
+    "ram_gb": 3,
+    "n": 3,
+    "formula": "95th percentile of observed x safety multiplier (time 1.25, RAM 1.25), rounded up"
+   }
+  }
+ ],
+ "suggested_yaml": "resources:\n  kinds:\n    population: {time_minutes: 5, ram_gb: 3}\n    traits: {time_minutes: 5, ram_gb: 1}\n    measure: {time_minutes: 5, ram_gb: 5}\n",
+ "models": [
+  {
+   "kind": null,
+   "model_id": "fallback",
+   "fitted_at": null,
+   "n_attempts": null
+  }
+ ]
+}

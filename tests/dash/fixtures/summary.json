@@ -1,0 +1,133 @@
+{
+ "project": "demo",
+ "fingerprint": "r929792-1764614848.0-plan_002-g1764615100.0",
+ "registry_as_of": "2026-12-01T18:47:28+00:00",
+ "live_as_of": "2026-12-01T19:02:10+00:00",
+ "title": "Demo verification",
+ "description": "One replicate of each demo scenario, to size the full run.",
+ "root": "/scratch/demo/project",
+ "config": "/scratch/demo/project/project_config.yaml",
+ "tasks": [
+  "task-20261201-121001"
+ ],
+ "links": [
+  {
+   "label": "Verification report",
+   "href": "https://example.invalid/report/index.html"
+  },
+  {
+   "label": "Web reader",
+   "href": "https://example.invalid/reader/"
+  }
+ ],
+ "counts": {
+  "done": 7,
+  "running": 2,
+  "queued": 1,
+  "pending": 1,
+  "blocked": 0,
+  "failed": 1,
+  "total": 12
+ },
+ "studies": 6,
+ "nodes": 12,
+ "live": 1,
+ "now": {
+  "running": 2,
+  "queued": 1,
+  "longest_running": {
+   "node": "cc05msr000000005",
+   "attempt_id": "cc05msr000000005_a1",
+   "elapsed_seconds": 420.0,
+   "limit_seconds": 1800.0
+  },
+  "waiting_on": [
+   {
+    "array_job": "61440011",
+    "count": 1
+   }
+  ],
+  "text": "2 running (longest 7 m of 30 m) \u00b7 1 queued (1 waits on array 61440011)"
+ },
+ "problems": {
+  "count": 1,
+  "by_code": {
+   "oom": 1
+  },
+  "text": "1 out of memory"
+ },
+ "used": {
+  "cpu_hours_used": 0.0919,
+  "cpu_hours_allocated": 3.667,
+  "largest_peak_gb": 4.0,
+  "largest_peak_allocated_gb": 4.0,
+  "text": "0.09 CPU h of 3.7 allocated \u00b7 largest peak 4.0 GB of 4"
+ },
+ "hierarchies": [
+  {
+   "name": "By purpose",
+   "by": [
+    "label.scenario",
+    "label.sweep",
+    "replicate.population",
+    "kind"
+   ],
+   "unit": "node",
+   "builtin": false
+  },
+  {
+   "name": "By design",
+   "by": [
+    "sheet",
+    "set",
+    "study",
+    "kind"
+   ],
+   "unit": "node",
+   "builtin": true
+  },
+  {
+   "name": "By submission",
+   "by": [
+    "plan",
+    "wave",
+    "array",
+    "group"
+   ],
+   "unit": "attempt",
+   "builtin": true
+  },
+  {
+   "name": "By kind",
+   "by": [
+    "kind",
+    "status.exact"
+   ],
+   "unit": "node",
+   "builtin": true
+  }
+ ],
+ "default_hierarchy": "By purpose",
+ "link_templates": {
+  "label.scenario": "https://example.invalid/report/index.html#scenario-{value}"
+ },
+ "commands": [
+  {
+   "label": "Collect",
+   "command": "simmgr collect --project-config /scratch/demo/project/project_config.yaml",
+   "note": null
+  },
+  {
+   "label": "Status",
+   "command": "simmgr status --project-config /scratch/demo/project/project_config.yaml",
+   "note": null
+  }
+ ],
+ "sidecar_errors": [
+  {
+   "file": "/scratch/demo/dashboard/labels.jsonl",
+   "line": 7,
+   "message": "match must have exactly one key"
+  }
+ ]
+}

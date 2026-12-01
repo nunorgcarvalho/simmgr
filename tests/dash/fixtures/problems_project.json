@@ -1,0 +1,23 @@
+{
+ "generated_at": "2026-12-01T19:02:12+00:00",
+ "problems": [
+  {
+   "project": "demo",
+   "code": "oom",
+   "title": "Out of memory",
+   "severity": "error",
+   "count": 1,
+   "detail": "1 node's latest attempt was killed for memory (4 GB allocated).",
+   "nodes": [
+    "cc03msr000000003"
+   ],
+   "where": "status=failed_oom",
+   "command": {
+    "label": "Retry with more memory",
+    "command": "simmgr plan --project-config /scratch/demo/project/project_config.yaml --where 'status=failed_oom' --retry-policy oom",
+    "note": "then simmgr submit with the plan id"
+   },
+   "evidence": "attempt cc03msr000000003_a1: OUT_OF_MEMORY, exit 137"
+  }
+ ]
+}

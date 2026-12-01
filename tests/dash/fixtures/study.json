@@ -1,0 +1,96 @@
+{
+ "project": "demo",
+ "fingerprint": "r929792-1764614848.0-plan_002-g1764615100.0",
+ "registry_as_of": "2026-12-01T18:47:28+00:00",
+ "live_as_of": "2026-12-01T19:02:10+00:00",
+ "study": {
+  "study": "s3a0000000000003",
+  "sheet": {
+   "id": "3a74d71f05665c55",
+   "name": "demo-core"
+  },
+  "set": "core",
+  "axes": {},
+  "replicates": {
+   "population": 0
+  },
+  "labels": {
+   "scenario": "am_from_rm",
+   "sweep": null,
+   "replicate": 0
+  },
+  "spec_digest": "fe7d2ce7ad8733d7d1981911f61bfaa3703c5e089bf2df996f0a446719325726",
+  "created_at": "2026-12-01T18:13:34+00:00"
+ },
+ "counts": {
+  "done": 2,
+  "running": 0,
+  "queued": 0,
+  "pending": 0,
+  "blocked": 0,
+  "failed": 1,
+  "total": 3
+ },
+ "nodes": [
+  {
+   "node": "aa01pop000000001",
+   "role": "pop",
+   "kind": "population",
+   "status": "succeeded",
+   "state": "done",
+   "live": false,
+   "parents": [],
+   "other_studies": 2,
+   "summary": null
+  },
+  {
+   "node": "bb02trt000000002",
+   "role": "traits",
+   "kind": "traits",
+   "status": "succeeded",
+   "state": "done",
+   "live": false,
+   "parents": [
+    "aa01pop000000001"
+   ],
+   "other_studies": 0,
+   "summary": null
+  },
+  {
+   "node": "cc03msr000000003",
+   "role": "measure:main",
+   "kind": "measure",
+   "status": "failed_oom",
+   "state": "failed",
+   "live": false,
+   "parents": [
+    "bb02trt000000002"
+   ],
+   "other_studies": 0,
+   "summary": null
+  }
+ ],
+ "edges": [
+  {
+   "child": "bb02trt000000002",
+   "input": "population",
+   "parent": "aa01pop000000001"
+  },
+  {
+   "child": "cc03msr000000003",
+   "input": "traits",
+   "parent": "bb02trt000000002"
+  }
+ ],
+ "records": {
+  "n_records": null,
+  "n_errors": null
+ },
+ "commands": [
+  {
+   "label": "Select this study",
+   "command": "simmgr select --project-config /scratch/demo/project/project_config.yaml --where 'study=s3a0000000000003'",
+   "note": null
+  }
+ ]
+}

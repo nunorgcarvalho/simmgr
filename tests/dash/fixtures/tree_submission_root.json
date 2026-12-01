@@ -1,0 +1,110 @@
+{
+ "project": "demo",
+ "fingerprint": "r929792-1764614848.0-plan_002-g1764615100.0",
+ "registry_as_of": "2026-12-01T18:47:28+00:00",
+ "live_as_of": "2026-12-01T19:02:10+00:00",
+ "by": [
+  "plan",
+  "wave",
+  "array",
+  "group"
+ ],
+ "unit": "attempt",
+ "where": null,
+ "path": [],
+ "sort": "key",
+ "offset": 0,
+ "limit": 500,
+ "here": {
+  "key": null,
+  "dimension": null,
+  "label": "all",
+  "counts": {
+   "done": 7,
+   "running": 2,
+   "queued": 1,
+   "pending": 0,
+   "blocked": 0,
+   "failed": 1,
+   "total": 11
+  },
+  "live": 1,
+  "studies": 6,
+  "problems": 1
+ },
+ "children": [
+  {
+   "key": "plan_001",
+   "dimension": "plan",
+   "label": "plan_001",
+   "counts": {
+    "done": 7,
+    "running": 0,
+    "queued": 0,
+    "pending": 0,
+    "blocked": 0,
+    "failed": 1,
+    "total": 8
+   },
+   "live": 0,
+   "studies": 6,
+   "shared": 0,
+   "elapsed_seconds": 330.8,
+   "allocated_cpu_hours": 2.167,
+   "used_cpu_hours": 0.0919,
+   "peak_rss_gb": 4.0,
+   "last_change": "2026-12-01T18:21:02+00:00",
+   "problems": 1,
+   "has_children": true,
+   "squares": [
+    "done",
+    "done",
+    "done",
+    "done",
+    "done",
+    "done",
+    "done",
+    "failed"
+   ],
+   "href": null
+  },
+  {
+   "key": "plan_002",
+   "dimension": "plan",
+   "label": "plan_002",
+   "counts": {
+    "done": 0,
+    "running": 2,
+    "queued": 1,
+    "pending": 0,
+    "blocked": 0,
+    "failed": 0,
+    "total": 3
+   },
+   "live": 1,
+   "studies": 3,
+   "shared": 0,
+   "elapsed_seconds": 0,
+   "allocated_cpu_hours": 1.5,
+   "used_cpu_hours": 0.0,
+   "peak_rss_gb": null,
+   "last_change": "2026-12-01T19:01:40+00:00",
+   "problems": 0,
+   "has_children": true,
+   "squares": [
+    "running",
+    "queued",
+    "running"
+   ],
+   "href": null
+  }
+ ],
+ "children_total": 2,
+ "leaves": null,
+ "leaves_total": 0,
+ "command": {
+  "label": "This selection on the command line",
+  "command": "simmgr select --project-config /scratch/demo/project/project_config.yaml",
+  "note": null
+ }
+}

@@ -1,0 +1,517 @@
+{
+ "project": "demo",
+ "fingerprint": "r929792-1764614848.0-plan_002-g1764615100.0",
+ "registry_as_of": "2026-12-01T18:47:28+00:00",
+ "live_as_of": "2026-12-01T19:02:10+00:00",
+ "dimensions": [
+  {
+   "name": "sheet",
+   "family": "sheet",
+   "units": [
+    "node",
+    "attempt"
+   ],
+   "filterable": true,
+   "values": [
+    {
+     "value": "demo-core",
+     "count": 3
+    },
+    {
+     "value": "demo-sweep",
+     "count": 3
+    }
+   ],
+   "values_truncated": false
+  },
+  {
+   "name": "set",
+   "family": "set",
+   "units": [
+    "node",
+    "attempt"
+   ],
+   "filterable": true,
+   "values": [
+    {
+     "value": "core",
+     "count": 3
+    },
+    {
+     "value": "sweep/large_me",
+     "count": 2
+    },
+    {
+     "value": "sweep/moderate_am",
+     "count": 1
+    }
+   ],
+   "values_truncated": false
+  },
+  {
+   "name": "set.1",
+   "family": "set",
+   "units": [
+    "node",
+    "attempt"
+   ],
+   "filterable": false,
+   "values": [
+    {
+     "value": "core",
+     "count": 3
+    },
+    {
+     "value": "sweep",
+     "count": 3
+    }
+   ],
+   "values_truncated": false
+  },
+  {
+   "name": "set.2",
+   "family": "set",
+   "units": [
+    "node",
+    "attempt"
+   ],
+   "filterable": false,
+   "values": [
+    {
+     "value": null,
+     "count": 3
+    },
+    {
+     "value": "large_me",
+     "count": 2
+    },
+    {
+     "value": "moderate_am",
+     "count": 1
+    }
+   ],
+   "values_truncated": false
+  },
+  {
+   "name": "study",
+   "family": "study",
+   "units": [
+    "node",
+    "attempt"
+   ],
+   "filterable": true,
+   "values": [
+    {
+     "value": "s1a0000000000001",
+     "count": 1
+    },
+    {
+     "value": "s2a0000000000002",
+     "count": 1
+    },
+    {
+     "value": "s3a0000000000003",
+     "count": 1
+    },
+    {
+     "value": "s4a0000000000004",
+     "count": 1
+    },
+    {
+     "value": "s5a0000000000005",
+     "count": 1
+    },
+    {
+     "value": "s6a0000000000006",
+     "count": 1
+    }
+   ],
+   "values_truncated": false
+  },
+  {
+   "name": "replicate.population",
+   "family": "replicate",
+   "units": [
+    "node",
+    "attempt"
+   ],
+   "filterable": true,
+   "values": [
+    {
+     "value": 0,
+     "count": 4
+    },
+    {
+     "value": 1,
+     "count": 2
+    }
+   ],
+   "values_truncated": false
+  },
+  {
+   "name": "label.scenario",
+   "family": "label",
+   "units": [
+    "node",
+    "attempt"
+   ],
+   "filterable": true,
+   "values": [
+    {
+     "value": "am_from_rm",
+     "count": 4
+    },
+    {
+     "value": "rm",
+     "count": 2
+    }
+   ],
+   "values_truncated": false
+  },
+  {
+   "name": "label.sweep",
+   "family": "label",
+   "units": [
+    "node",
+    "attempt"
+   ],
+   "filterable": true,
+   "values": [
+    {
+     "value": null,
+     "count": 3
+    },
+    {
+     "value": "Large-Me",
+     "count": 2
+    },
+    {
+     "value": "Moderate-AM",
+     "count": 1
+    }
+   ],
+   "values_truncated": false
+  },
+  {
+   "name": "kind",
+   "family": "node",
+   "units": [
+    "node",
+    "attempt"
+   ],
+   "filterable": true,
+   "values": [
+    {
+     "value": "measure",
+     "count": 6
+    },
+    {
+     "value": "population",
+     "count": 2
+    },
+    {
+     "value": "traits",
+     "count": 4
+    }
+   ],
+   "values_truncated": false
+  },
+  {
+   "name": "tool",
+   "family": "node",
+   "units": [
+    "node",
+    "attempt"
+   ],
+   "filterable": false,
+   "values": [
+    {
+     "value": "demo.tool:tool",
+     "count": 12
+    }
+   ],
+   "values_truncated": false
+  },
+  {
+   "name": "tool_version",
+   "family": "node",
+   "units": [
+    "node",
+    "attempt"
+   ],
+   "filterable": false,
+   "values": [
+    {
+     "value": null,
+     "count": 9
+    },
+    {
+     "value": "1.4.0+g3a1b2c",
+     "count": 3
+    }
+   ],
+   "values_truncated": false
+  },
+  {
+   "name": "status",
+   "family": "status",
+   "units": [
+    "node",
+    "attempt"
+   ],
+   "filterable": true,
+   "values": [
+    {
+     "value": "done",
+     "count": 7
+    },
+    {
+     "value": "running",
+     "count": 2
+    },
+    {
+     "value": "queued",
+     "count": 1
+    },
+    {
+     "value": "pending",
+     "count": 1
+    },
+    {
+     "value": "failed",
+     "count": 1
+    }
+   ],
+   "values_truncated": false
+  },
+  {
+   "name": "status.exact",
+   "family": "status",
+   "units": [
+    "node",
+    "attempt"
+   ],
+   "filterable": true,
+   "values": [
+    {
+     "value": "failed_oom",
+     "count": 1
+    },
+    {
+     "value": "running",
+     "count": 2
+    },
+    {
+     "value": "submitted",
+     "count": 1
+    },
+    {
+     "value": "succeeded",
+     "count": 7
+    },
+    {
+     "value": "waiting",
+     "count": 1
+    }
+   ],
+   "values_truncated": false
+  },
+  {
+   "name": "plan",
+   "family": "packing",
+   "units": [
+    "node",
+    "attempt"
+   ],
+   "filterable": true,
+   "values": [
+    {
+     "value": "plan_001",
+     "count": 9
+    },
+    {
+     "value": "plan_002",
+     "count": 3
+    }
+   ],
+   "values_truncated": false
+  },
+  {
+   "name": "wave",
+   "family": "packing",
+   "units": [
+    "node",
+    "attempt"
+   ],
+   "filterable": true,
+   "values": [
+    {
+     "value": 0,
+     "count": 3
+    },
+    {
+     "value": 1,
+     "count": 5
+    },
+    {
+     "value": 2,
+     "count": 3
+    }
+   ],
+   "values_truncated": false
+  },
+  {
+   "name": "array",
+   "family": "packing",
+   "units": [
+    "node",
+    "attempt"
+   ],
+   "filterable": false,
+   "values": [
+    {
+     "value": "array_001",
+     "count": 3
+    },
+    {
+     "value": "array_002",
+     "count": 5
+    },
+    {
+     "value": "array_003",
+     "count": 3
+    }
+   ],
+   "values_truncated": false
+  },
+  {
+   "name": "group",
+   "family": "packing",
+   "units": [
+    "node",
+    "attempt"
+   ],
+   "filterable": false,
+   "values": [
+    {
+     "value": "group_00001",
+     "count": 1
+    },
+    {
+     "value": "group_00002",
+     "count": 1
+    },
+    {
+     "value": "group_00003",
+     "count": 1
+    },
+    {
+     "value": "group_00004",
+     "count": 1
+    },
+    {
+     "value": "group_00005",
+     "count": 1
+    },
+    {
+     "value": "group_00006",
+     "count": 1
+    },
+    {
+     "value": "group_00007",
+     "count": 1
+    }
+   ],
+   "values_truncated": false
+  },
+  {
+   "name": "verdict",
+   "family": "verdict",
+   "units": [
+    "node",
+    "attempt"
+   ],
+   "filterable": true,
+   "values": [
+    {
+     "value": null,
+     "count": 4
+    },
+    {
+     "value": "ok",
+     "count": 4
+    },
+    {
+     "value": "oom",
+     "count": 1
+    },
+    {
+     "value": "over_allocated",
+     "count": 3
+    }
+   ],
+   "values_truncated": false
+  }
+ ],
+ "presets": [
+  {
+   "name": "By purpose",
+   "by": [
+    "label.scenario",
+    "label.sweep",
+    "replicate.population",
+    "kind"
+   ],
+   "unit": "node",
+   "builtin": false
+  },
+  {
+   "name": "By design",
+   "by": [
+    "sheet",
+    "set",
+    "study",
+    "kind"
+   ],
+   "unit": "node",
+   "builtin": true
+  },
+  {
+   "name": "By submission",
+   "by": [
+    "plan",
+    "wave",
+    "array",
+    "group"
+   ],
+   "unit": "attempt",
+   "builtin": true
+  },
+  {
+   "name": "By kind",
+   "by": [
+    "kind",
+    "status.exact"
+   ],
+   "unit": "node",
+   "builtin": true
+  }
+ ],
+ "filter_fields": [
+  "kind",
+  "status",
+  "sheet",
+  "set",
+  "study",
+  "node",
+  "axis.<path>",
+  "replicate.<kind>",
+  "label.<name>",
+  "plan",
+  "wave",
+  "verdict",
+  "params.<path>",
+  "descendants-of",
+  "ancestors-of"
+ ]
+}

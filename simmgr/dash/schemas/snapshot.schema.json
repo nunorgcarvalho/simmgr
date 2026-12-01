@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://simmgr.invalid/dash/schemas/snapshot.schema.json",
+  "title": "simmgr.dashboard_snapshot/1: one project's snapshot (8.5)",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "const": "simmgr.dashboard_snapshot/1"
+    },
+    "generated_at": {
+      "type": "string"
+    },
+    "project": {
+      "type": "string"
+    },
+    "root": {
+      "type": "string"
+    },
+    "depth": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "summary": {
+      "$ref": "summary.schema.json"
+    },
+    "trees": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "hierarchy": {
+            "type": "string"
+          },
+          "by": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "unit": {
+            "enum": [
+              "node",
+              "attempt"
+            ]
+          },
+          "levels": {
+            "type": "array",
+            "items": {
+              "$ref": "tree.schema.json"
+            },
+            "description": "every level reached to the stated depth, root first"
+          }
+        },
+        "required": [
+          "by",
+          "hierarchy",
+          "levels",
+          "unit"
+        ]
+      }
+    },
+    "plans": {
+      "type": "array",
+      "items": {
+        "$ref": "plan.schema.json"
+      }
+    },
+    "problems": {
+      "$ref": "problems.schema.json"
+    },
+    "queue": {
+      "anyOf": [
+        {
+          "$ref": "queue.schema.json"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "depth",
+    "generated_at",
+    "plans",
+    "problems",
+    "project",
+    "queue",
+    "root",
+    "schema",
+    "summary",
+    "trees"
+  ]
+}

@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://simmgr.invalid/dash/schemas/plans.schema.json",
+  "allOf": [
+    {
+      "$ref": "common.schema.json#/$defs/freshness"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "plans": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "plan_id": {
+                "type": "string"
+              },
+              "created_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "ISO 8601 time, UTC, or null when unknown"
+              },
+              "submitted_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "ISO 8601 time, UTC, or null when unknown"
+              },
+              "status": {
+                "type": "string"
+              },
+              "selection": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "resource_model_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "nodes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "arrays": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "groups": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "waves": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "cpu_hours_allocated": {
+                "type": "number"
+              },
+              "cpu_hours_used": {
+                "type": "number"
+              },
+              "flags": {
+                "type": "object"
+              },
+              "counts": {
+                "$ref": "common.schema.json#/$defs/counts"
+              },
+              "live": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "arrays",
+              "counts",
+              "cpu_hours_allocated",
+              "cpu_hours_used",
+              "created_at",
+              "flags",
+              "groups",
+              "live",
+              "nodes",
+              "plan_id",
+              "resource_model_id",
+              "selection",
+              "status",
+              "submitted_at",
+              "waves"
+            ]
+          }
+        }
+      },
+      "required": [
+        "plans"
+      ],
+      "title": "GET /api/p/{pid}/plans: the list of plans (4.3)"
+    }
+  ]
+}
