@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any, Collection, Mapping, Sequence
 
 from .claims import DEFAULT_HEARTBEAT_INTERVAL, DEFAULT_STALE_AFTER
 from .events import json_safe
@@ -43,6 +43,11 @@ class GroupResult:
         return out
 
 
+def main_parent(node: Node) -> str:
+    """The parent under the first input name in sorted order ("" for a node without parents)."""
+    return node.inputs[min(node.inputs)] if node.inputs else ""
+
+
 def order_nodes(nodes: Sequence[Node]) -> list[Node]:
     """Parents before children within the group, then grouped by main parent, then by id."""
     by_id = {n.id: n for n in nodes}
@@ -55,9 +60,6 @@ def order_nodes(nodes: Sequence[Node]) -> list[Node]:
             depth[node.id] = 1 + max((level(p) for p in parents), default=-1)
         return depth[node.id]
 
-    def main_parent(node: Node) -> str:
-        return node.inputs[min(node.inputs)] if node.inputs else ""
-
     return sorted(by_id.values(), key=lambda n: (level(n), main_parent(n), n.id))
 
 
@@ -67,26 +69,37 @@ def run_group(
     tool: ToolHandle,
     *,
     cache_size: int = 2,
-    force: bool = False,
+    force: bool | Collection[str] = False,
     stale_after: float = DEFAULT_STALE_AFTER,
     heartbeat_interval: float = DEFAULT_HEARTBEAT_INTERVAL,
     group_log: str | Path | None = None,
     verify: str = "size",
+    context: Mapping[str, Mapping[str, Any]] | None = None,
+    group_fields: Mapping[str, Any] | None = None,
 ) -> GroupResult:
+    """Run ``node_ids`` in one process. ``force`` is a flag for all nodes or the set of ids to
+    rebuild. ``context`` maps a node id to fields added to its events and to its lines in the
+    group log (the scheduler passes the attempt id); ``group_fields`` go on every group-log line.
+    """
     nodes = order_nodes([read_node(nodes_dir, nid) for nid in dict.fromkeys(node_ids)])
+    forced = (lambda nid: bool(force)) if isinstance(force, bool) else (lambda nid, f=frozenset(force): nid in f)
+    context = context or {}
+    common = dict(group_fields or {})
     cache = ParentCache(cache_size)
 
     def log(event: str, **fields: Any) -> None:
         if group_log is not None:
-            append_jsonl(group_log, {"event": event, **{k: json_safe(v) for k, v in fields.items()}})
+            append_jsonl(group_log, {"event": event, **{k: json_safe(v) for k, v in {**common, **fields}.items()}})
 
     log("group_started", nodes=[n.id for n in nodes])
     outcomes = []
     for node in nodes:
-        outcome = run_node(nodes_dir, node.id, tool, cache=cache, force=force, stale_after=stale_after,
-                           heartbeat_interval=heartbeat_interval, verify=verify)
+        extra = dict(context.get(node.id, {}))
+        log("group_node_started", node_id=node.id, kind=node.kind, **extra)
+        outcome = run_node(nodes_dir, node.id, tool, cache=cache, force=forced(node.id), stale_after=stale_after,
+                           heartbeat_interval=heartbeat_interval, verify=verify, context=extra)
         outcomes.append(outcome)
-        log("group_node_finished", **outcome.as_dict())
+        log("group_node_finished", **{**outcome.as_dict(), **extra})
     result = GroupResult(outcomes, cache.hits, cache.loads)
     log("group_finished", counts=result.counts(), cache_hits=cache.hits, cache_loads=cache.loads)
     return result

@@ -178,15 +178,28 @@ def refresh_node_summary(conn: sqlite3.Connection, node_id: str) -> bool:
         r["status"]
         for r in conn.execute("SELECT n.status FROM edges e JOIN nodes n ON n.id = e.parent WHERE e.child = ?", (node_id,))
     ]
-    status = st.derive_node_status([a["status"] for a in attempts], parent_statuses)
+    previous = row(conn, "SELECT status, artifact_path FROM nodes WHERE id = ?", (node_id,))
+    complete = previous is not None and previous["artifact_path"] is not None
+    status = st.derive_node_status([a["status"] for a in attempts], parent_statuses, artifact_complete=complete)
     successes = [a for a in attempts if a["status"] == st.SUCCEEDED]
     best = successes[-1] if successes else (attempts[-1] if attempts else None)
-    previous = row(conn, "SELECT status FROM nodes WHERE id = ?", (node_id,))
     conn.execute(
         "UPDATE nodes SET status = ?, attempt_count = ?, best_attempt_id = ?, updated_at = ? WHERE id = ?",
         (status, len(attempts), best["attempt_id"] if best else None, utc_now(), node_id),
     )
     return previous is None or previous["status"] != status
+
+
+def record_artifact(conn: sqlite3.Connection, node_id: str, artifact_path: str | None, summary: Mapping[str, Any] | None = None) -> None:
+    """Record (or, with ``None``, forget) a node's complete artifact; the caller refreshes statuses.
+
+    The controller calls this when it sees a completion marker, whatever process made it; a
+    recorded artifact makes the node ``succeeded`` (see :func:`simmgr.status.derive_node_status`).
+    """
+    conn.execute(
+        "UPDATE nodes SET artifact_path = ?, summary_json = ?, updated_at = ? WHERE id = ?",
+        (artifact_path, canonical_json(dict(summary)) if summary is not None else None, utc_now(), node_id),
+    )
 
 
 def refresh_statuses(conn: sqlite3.Connection, node_ids: Iterable[str]) -> None:
