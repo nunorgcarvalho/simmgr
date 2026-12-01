@@ -101,6 +101,7 @@ def planted(tmp_path: Path):
         writer = csv.DictWriter(handle, fieldnames=list(rows[0]), delimiter="\t")
         writer.writeheader()
         writer.writerows(rows)
+    (root / "logs" / "slurm" / "plan_001_array_001.70000001_1.err").write_text("noise\nTraceback (most recent call last):\nRuntimeError: bad draw\n")
     (root / "dashboard" / "labels" / "labels.jsonl").open("a").write("{not json\n")  # a sidecar problem
     return info, nodes
 
@@ -131,6 +132,7 @@ def test_one_instance_of_each_problem_lists_with_its_command(planted) -> None:
     assert one("at_ceiling")[0]["nodes"] == [nodes["at_ceiling"]] and one("at_ceiling")[0]["command"] is None
     assert one("tool_error")[0]["nodes"] == [nodes["tool_error"]]
     assert one("attempts_exhausted")[0]["nodes"] == [nodes["exhausted"]]
+    assert "RuntimeError: bad draw" in one("tool_error")[0]["evidence"]  # the last lines of the error file
     # a past timeout that was retried and is now queued is not a problem
     assert all(nodes["retried"] not in r["nodes"] for r in rows)
     assert one("blocked")[0]["nodes"] == [nodes["blocked"]]

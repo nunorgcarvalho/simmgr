@@ -37,6 +37,7 @@ if TYPE_CHECKING:
     from .facts import View
 
 MAX_NODES = 50
+ERROR_LINES = 3  # last lines of the error file shown for a failure that needs a look
 WHERE_NODES = 20  # at most this many nodes are named in a generated --where expression
 ENDED_NOT_COLLECTED_MINUTES = 10
 PENDING_LONG_MINUTES = 60
@@ -206,7 +207,7 @@ def project_problems(view: "View", project_id: str, config_path: str, nodes_dir:
             out.append(_row(project_id, "tool_error", f"Failed: {status}",
                             f"{len(nodes)} node(s) whose latest attempt was {status}; look at the error file first.",
                             "error", nodes, where, _retry_command(config_path, where, None),
-                            _attempt_evidence(view, nodes[0])))
+                            _attempt_evidence(view, nodes[0], config, ERROR_LINES)))
 
     ceiling_nodes = sorted(n for nodes in sorted_nodes["ceiling"].values() for n in nodes)
     if ceiling_nodes:
@@ -229,7 +230,7 @@ def project_problems(view: "View", project_id: str, config_path: str, nodes_dir:
                         "A single explicit retry ignores the cap; look at why they fail first.", "error", exhausted,
                         nodes_where(exhausted, None),
                         _retry_command(config_path, nodes_where(exhausted, "status=failed") or "status=failed", None),
-                        _attempt_evidence(view, exhausted[0])))
+                        _attempt_evidence(view, exhausted[0], config, ERROR_LINES)))
 
     blocked = by_status.get(st.BLOCKED, [])
     if blocked:
@@ -322,7 +323,9 @@ def project_problems(view: "View", project_id: str, config_path: str, nodes_dir:
     return out
 
 
-def _attempt_evidence(view: "View", node: str) -> str | None:
+def _attempt_evidence(view: "View", node: str, config: dict[str, Any] | None = None, error_lines: int = 0) -> str | None:
+    """The latest attempt's status and reason; with ``error_lines``, the last lines of its Slurm error file
+    (shared by the nodes of its group), read through the dashboard's safe log path."""
     a = view.latest_attempt(node)
     if not a:
         return None
@@ -331,7 +334,19 @@ def _attempt_evidence(view: "View", node: str) -> str | None:
         parts.append(str(a["exit_reason"]))
     if a.get("exit_code") is not None:
         parts.append(f"exit {a['exit_code']}")
-    return ", ".join(parts)
+    text = ", ".join(parts)
+    if error_lines and config:
+        from . import files
+
+        try:
+            path = files.safe_stream(config, a, "err")
+            lines = files.tail(path, error_lines)[0] if path is not None and path.is_file() else []
+        except (OSError, files.Refused, KeyError, ValueError):
+            lines = []
+        lines = [line.rstrip() for line in lines if line.strip()]
+        if lines:
+            text += "\nlast lines of the error file (shared by its job's nodes):\n" + "\n".join(lines[-error_lines:])
+    return text
 
 
 def _failed_ancestors(view: "View", node: str) -> list[str]:
