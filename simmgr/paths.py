@@ -142,6 +142,16 @@ def exists(spec: Any, path: str | tuple[Token, ...]) -> bool:
     return True
 
 
+def _check_replaceable(tokens: tuple[Token, ...], depth: int, child: Any, want: type) -> None:
+    """A missing (or null) step may be created; a value of the wrong kind is never silently replaced."""
+    if child is None or isinstance(child, want):
+        return
+    raise PathError(
+        f"path {format_path(tokens)!r} cannot be set: {format_path(tokens[: depth + 1])!r} is a {_kind(child)} "
+        f"({child!r}) in the partial spec, not a {'list' if want is list else 'mapping'}"
+    )
+
+
 def set_path(partial: dict, path: str | tuple[Token, ...], value: Any, reference: Callable[[], Any] | Any = None) -> None:
     """Set ``path`` in the partial spec ``partial`` in place.
 
@@ -149,7 +159,9 @@ def set_path(partial: dict, path: str | tuple[Token, ...], value: Any, reference
     created. A *list* on the way that is missing (or null) is copied from ``reference`` (the
     tool's completion of the partial spec; a value or a zero-argument function returning
     it), because list positions only mean something against the complete list. A position or
-    selector that does not exist in an existing partial list is an error.
+    selector that does not exist in an existing partial list is an error, and so is a step that
+    exists but is a value of the wrong kind (an integer where the path goes on into a mapping):
+    it is never replaced silently.
     """
     tokens = parse_path(path) if isinstance(path, str) else path
     node: Any = partial
@@ -173,6 +185,7 @@ def set_path(partial: dict, path: str | tuple[Token, ...], value: Any, reference
                 return
             child = node.get(token.name)
             want_list = not isinstance(tokens[depth + 1], Key)
+            _check_replaceable(tokens, depth, child, list if want_list else dict)
             if want_list and not isinstance(child, list):
                 try:
                     child = copy.deepcopy(ref_at(depth + 1))
@@ -192,6 +205,7 @@ def set_path(partial: dict, path: str | tuple[Token, ...], value: Any, reference
             node[position] = value
             return
         want_list = not isinstance(tokens[depth + 1], Key)
+        _check_replaceable(tokens, depth, child, list if want_list else dict)
         if want_list and not isinstance(child, list):
             child = copy.deepcopy(ref_at(depth + 1))
             node[position] = child

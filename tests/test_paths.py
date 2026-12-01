@@ -65,3 +65,20 @@ def test_set_path_into_an_existing_short_list_is_an_error() -> None:
     partial = {"population": {"schedule": [{"generations": 1}]}}
     with pytest.raises(PathError, match="out of range"):
         set_path(partial, "population.schedule[1].generations", 3, SPEC)
+
+
+def test_set_path_does_not_replace_a_value_of_the_wrong_kind() -> None:
+    partial = {"population": {"seed": 7, "founders": [1, 2]}}
+    with pytest.raises(PathError, match=r"'population.seed' is a int \(7\).*not a mapping") as err:
+        set_path(partial, "population.seed.replicate", 3, SPEC)
+    assert "population.seed.replicate" in str(err.value)
+    assert partial == {"population": {"seed": 7, "founders": [1, 2]}}  # untouched
+    with pytest.raises(PathError, match="not a list"):
+        set_path(partial, "population.seed[0]", 3, SPEC)
+    with pytest.raises(PathError, match="is a list"):
+        set_path(partial, "population.founders.n", 3, SPEC)
+    inner = {"a": [{"x": 1}]}
+    with pytest.raises(PathError, match=r"'a\[0\].x' is a int"):
+        set_path(inner, "a[0].x.y", 3, {"a": [{"x": {}}]})
+    set_path(inner_null := {"a": None}, "a.b", 1)  # null counts as missing
+    assert inner_null == {"a": {"b": 1}}
