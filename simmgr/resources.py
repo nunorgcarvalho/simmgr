@@ -274,14 +274,24 @@ def predict_nodes(
             reason = "kind fallback" if defaults else "fallback"
             model_id = "fallback"
         latest = latest_attempts.get(item["node_id"])
+        scaled_time = None
         failed_with = (latest or {}).get("status")  # a latest row without a status scales blindly (older callers)
         if retry_policy in ("oom", "auto") and latest and latest.get("allocated_ram_gb") and failed_with in (None, st.FAILED_OOM):
             predicted_ram = max(predicted_ram, float(latest["allocated_ram_gb"]) * float(resources["oom_retry_multiplier"]))
             reason = "retry after OOM"
         if retry_policy in ("timeout", "auto") and latest and latest.get("allocated_time_minutes") and failed_with in (None, st.FAILED_TIMEOUT):
-            predicted_time = max(predicted_time, float(latest["allocated_time_minutes"]) * float(resources["timeout_retry_multiplier"]))
-            reason = "retry after timeout"
+            previous = float(latest["allocated_time_minutes"])
+            factor = float(resources["timeout_retry_multiplier"])
+            scaled_time = previous * factor
+            predicted_time = max(predicted_time, scaled_time)
+            reason = f"retry after timeout: previous {previous:g} min x {factor:g} = {scaled_time:g} min"
         need_time = predicted_time * float(resources["safety_time_multiplier"])
+        if scaled_time is not None:
+            # the scaled time is what the retry asked for: the safety margin is not stacked on top of it
+            if predicted_time > scaled_time:
+                reason += f"; the model's prediction ({predicted_time:g} min) is larger"
+            else:
+                need_time = scaled_time
         allocated_time_raw = round_time_minutes(need_time, int(resources["min_time_minutes"]))
         allocated_ram_raw = round_ram_gb(predicted_ram * float(resources["safety_ram_multiplier"]), float(resources["min_ram_gb"]))
         max_time = int(resources["max_job_time_minutes"])
@@ -289,6 +299,8 @@ def predict_nodes(
         limit_notes = []
         if allocated_time_raw > max_time:
             limit_notes.append("time_capped")
+            if scaled_time is not None:
+                reason += f"; capped at max_job_time_minutes ({max_time} min)"
         if allocated_ram_raw > max_ram:
             limit_notes.append("ram_capped")
         resource_limit_status = "ok" if not limit_notes else ",".join(limit_notes)

@@ -321,3 +321,91 @@ def test_one_model_per_kind_with_its_own_features(project: Path, tmp_path: Path)
     config = config_of(project)
     by_kind = {p["kind"]: p["resource_model_id"] for p in predict_nodes(config, items)}
     assert by_kind["est"] == "fallback" and by_kind["pop"] != by_kind["cohort"] != "fallback"
+
+
+# --- pilot fixes: orphaned claims, timeout scaling --------------------------------------------------------
+
+
+def orphan_claim(project: Path, node_id: str, **owner) -> Path:
+    """A claim left by a process on another host (its pid means nothing here) with a fresh heartbeat."""
+    from simmgr.atomic_io import atomic_write_json
+    from simmgr.nodestore import claim_path
+
+    path = claim_path(project / "nodes", node_id)
+    path.mkdir(parents=True)
+    atomic_write_json(path / "owner.json", {"token": "t" * 32, "host": "another-host", "pid": 1, "started": "2026-01-01T00:00:00+00:00", **owner})
+    (path / "heartbeat").write_text("x\n")
+    return path
+
+
+def test_collect_releases_the_claim_of_a_task_slurm_ended_and_the_retry_is_planned(project: Path, tmp_path: Path, monkeypatch) -> None:
+    pops, *_ = three_levels(project, tmp_path, n_cohorts=0, n_est=0)
+    (tmp_path / "fail_b").unlink()
+    config, plan, rows = submitted(project, tmp_path, monkeypatch, selection=Selection(node_ids=(pops["a"].id,)))
+    row = rows[pops["a"].id]
+    mine = attempt_row(project, pops["a"].id)
+    held = orphan_claim(project, pops["a"].id, slurm_job_id=mine["slurm_job_id"], slurm_array_task_id=mine["slurm_array_task_id"])
+    write_group_log(project, plan.plan_id, row["group_id"], {"event": "group_node_started", "attempt_id": row["attempt_id"]})
+    # the claim is fresh and its host is elsewhere: until Slurm says the job is over it is live
+    assert collect(config, probe=lambda a: {"slurm_state": "RUNNING"}).get("claims_released") is None and held.exists()
+    counts = collect(config, probe=lambda a: {"slurm_state": "TIMEOUT", "elapsed_seconds": 300})
+    assert counts[st.FAILED_TIMEOUT] == 1 and counts["claims_released"] == 1 and not held.exists()
+    retry = make_plan(config, Selection(node_ids=(pops["a"].id,)), retry_policy="timeout")
+    assert retry.frontier.planned == [pops["a"].id]
+
+
+def test_collect_leaves_a_claim_of_another_job_alone(project: Path, tmp_path: Path, monkeypatch) -> None:
+    pops, *_ = three_levels(project, tmp_path, n_cohorts=0, n_est=0)
+    (tmp_path / "fail_b").unlink()
+    config, plan, rows = submitted(project, tmp_path, monkeypatch, selection=Selection(node_ids=(pops["a"].id,)))
+    row = rows[pops["a"].id]
+    write_group_log(project, plan.plan_id, row["group_id"], {"event": "group_node_started", "attempt_id": row["attempt_id"]})
+    held = orphan_claim(project, pops["a"].id, slurm_job_id="999999", slurm_array_task_id="1")  # a later retry's job
+    counts = collect(config, probe=lambda a: {"slurm_state": "OUT_OF_MEMORY"})
+    assert "claims_released" not in counts and held.exists()
+
+
+def test_the_frontier_treats_a_claim_of_an_ended_job_as_stale_without_collect(project: Path, tmp_path: Path, monkeypatch) -> None:
+    pops, *_ = three_levels(project, tmp_path, n_cohorts=0, n_est=0)
+    (tmp_path / "fail_b").unlink()
+    config, plan, rows = submitted(project, tmp_path, monkeypatch, selection=Selection(node_ids=(pops["a"].id,)))
+    mine = attempt_row(project, pops["a"].id)
+    # the array job id may be the owner's SLURM_ARRAY_JOB_ID while SLURM_JOB_ID is the task's own id
+    orphan_claim(project, pops["a"].id, slurm_job_id="123", slurm_array_job_id=mine["slurm_job_id"], slurm_array_task_id=mine["slurm_array_task_id"])
+    set_attempts(project, pops["a"].id, status=st.FAILED_TIMEOUT)
+    sel = Selection(node_ids=(pops["a"].id,))
+    assert make_plan(config, sel, retry_policy="timeout").frontier.planned == [pops["a"].id]
+    # a plain failure does not say the task ended (the task may still be running other nodes)
+    set_attempts(project, pops["a"].id, status=st.FAILED_SIMULATOR_ERROR)
+    again = make_plan(config, sel, retry_failed=True)
+    assert not again.frontier.planned and again.frontier.reason[pops["a"].id].startswith("claimed")
+
+
+def timeout_retry_plan(project: Path, tmp_path: Path, monkeypatch, allocated: int, **resources):
+    pops, *_ = three_levels(project, tmp_path, n_cohorts=0, n_est=0)
+    (tmp_path / "fail_b").unlink()
+    config, plan, rows = submitted(project, tmp_path, monkeypatch, selection=Selection(node_ids=(pops["a"].id,)))
+    config["resources"].update(resources)
+    set_attempts(project, pops["a"].id, status=st.FAILED_TIMEOUT, allocated_time_minutes=allocated)
+    retry = make_plan(config, Selection(node_ids=(pops["a"].id,)), retry_policy="timeout")
+    pred = {r["node_id"]: r for r in read_tsv(retry.plan_dir / "resource_predictions.tsv")}[pops["a"].id]
+    return retry, pred, pops["a"].id
+
+
+def test_timeout_retry_scales_the_previous_time_by_the_multiplier_and_says_so(project: Path, tmp_path: Path, monkeypatch) -> None:
+    retry, pred, node = timeout_retry_plan(project, tmp_path, monkeypatch, 100, timeout_retry_multiplier=3.0)
+    assert float(pred["predicted_time_minutes"]) == 300 and int(pred["allocated_time_minutes"]) == 300  # no safety margin on top
+    assert pred["prediction_reason"] == "retry after timeout: previous 100 min x 3 = 300 min"
+    assert retry.retries == {node: pred["prediction_reason"]}
+    from simmgr.scheduler_cli import _report_plan
+    import io, contextlib, json
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        _report_plan(retry)
+    assert json.loads(out.getvalue())["retries"]["reasons"] == {node: pred["prediction_reason"]}
+
+
+def test_timeout_retry_is_capped_by_the_job_time_limit(project: Path, tmp_path: Path, monkeypatch) -> None:
+    _, pred, _ = timeout_retry_plan(project, tmp_path, monkeypatch, 500, timeout_retry_multiplier=2.0, max_job_time_minutes=720)
+    assert int(pred["allocated_time_minutes"]) == 720 and "time_capped" in pred["resource_limit_status"]
+    assert "capped at max_job_time_minutes (720 min)" in pred["prediction_reason"]

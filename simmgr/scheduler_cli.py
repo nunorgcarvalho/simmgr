@@ -102,11 +102,14 @@ def _report_plan(result) -> None:
     if result.empty:
         print(json.dumps({"plan": None, "nodes": counts, "message": "nothing to plan"}, sort_keys=True))
         return
-    print(json.dumps({
+    report = {
         "plan": result.plan_id, "plan_dir": str(result.plan_dir), "nodes": counts,
         "waves": [len(w) for w in result.frontier.waves], "groups": len(result.groups),
         "arrays": [{"array": a.array_id, "wave": a.wave, "tasks": len(a.groups), "after": a.depends_on} for a in result.arrays],
-    }, sort_keys=True))
+    }
+    if result.retries:  # which retried nodes get more resources, and by how much
+        report["retries"] = {"count": len(result.retries), "reasons": dict(sorted(result.retries.items())[:20])}
+    print(json.dumps(report, sort_keys=True))
 
 
 def run(args: argparse.Namespace) -> int:
