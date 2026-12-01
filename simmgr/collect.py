@@ -1,8 +1,8 @@
 """Collect: learn what happened to active attempts and move the frontier (design section 6.4).
 
-This is the controller's side of a scheduled run and the seam S5 extends (failure
-classification from Slurm stderr, per-attempt memory, resource assessment, retries). The
-evidence, in order of precedence:
+This is the controller's side of a scheduled run: it classifies failures (including from the
+task's stderr), records per-attempt memory and writes the resource assessment of each plan.
+Retry rules are in :mod:`simmgr.retry`. The evidence, in order of precedence:
 
 1. The group log (``logs/groups/<plan>_<group>.jsonl``, written by the array task): a
    ``group_node_finished`` line for the attempt gives its outcome directly
@@ -14,6 +14,16 @@ evidence, in order of precedence:
    that never started in a group that ran is ``not_started_due_to_group_failure``. While the
    job is pending or running the attempt stays ``submitted``, or becomes ``running`` once its
    ``group_node_started`` line exists.
+4. The array task's stderr file (:func:`simmgr.slurm.stderr_class`), consulted only for the
+   *culprit* of a dead task (the one node that had started and not finished) and only when
+   sacct has no specific class (nothing, or a generic FAILED/CANCELLED). A node that finished
+   with a generic failure is reclassified from stderr only when it was killed by a signal
+   (exit code -9/137) or was the last node to start in its group: stderr is shared by the
+   whole group, so a node that failed on its own earlier must not inherit a later node's OOM.
+
+Memory: ``max_rss_gb`` (``max_rss_source = 'slurm'``) is recorded only for attempts alone in
+their Slurm task, since sacct reports one peak per task, not per node. Attempts that ended
+before sacct had the figure are completed by a later collect (:func:`backfill_memory`).
 
 Afterwards every complete marker the registry does not know yet is recorded
 (:func:`simmgr.registry.record_artifact`), whatever process made it, and statuses are refreshed
@@ -22,6 +32,7 @@ so that children of new successes become ready and descendants of failures becom
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
@@ -32,12 +43,17 @@ from .logging_utils import read_jsonl
 from .nodestore import artifact_dir
 from .noderun import BLOCKED, BUILT, CLAIMED, FAILED, SKIPPED
 from .registry import connect, record_artifact, refresh_statuses, rows, transaction, update_metadata
-from .slurm import classify_slurm_state, sacct_attempt_info
+from .slurm import classify_slurm_state, sacct_attempt_info, stderr_class
 from .time_utils import utc_now
+from .tsv import read_tsv, write_tsv
 
 TERMINAL_SLURM = ("COMPLETED", "FAILED", "CANCELLED", "TIMEOUT", "OUT_OF_MEMORY", "OOM", "NODE_FAIL", "PREEMPTED", "BOOT_FAIL", "DEADLINE")
 
 Probe = Callable[[Mapping[str, Any]], dict[str, Any]]
+
+KILL_EXIT_CODES = (-9, 9, 137)  # SIGKILL as a Python subprocess, a shell, and Slurm report it
+GENERIC_FAILURES = (st.FAILED_SIMULATOR_ERROR, st.FAILED_UNKNOWN)
+MEMORY_BACKFILL_HOURS = 48
 
 
 def outcome_status(outcome: Mapping[str, Any]) -> str:
@@ -74,20 +90,43 @@ def _group_log(path: str | None, cache: dict[str, dict[str, Any]]) -> dict[str, 
 
 
 def classify_attempt(
-    attempt: Mapping[str, Any], nodes_dir: Path, log_cache: dict[str, dict[str, Any]], probe: Probe
+    attempt: Mapping[str, Any],
+    nodes_dir: Path,
+    log_cache: dict[str, dict[str, Any]],
+    probe: Probe,
+    *,
+    config: Mapping[str, Any] | None = None,
+    group_sizes: Mapping[tuple[Any, Any], int] | None = None,
 ) -> tuple[str, dict[str, Any]]:
-    """The new status of one active attempt and the fields to record."""
+    """The new status of one active attempt and the fields to record.
+
+    ``config`` enables the stderr evidence (it locates the logs); ``group_sizes`` maps
+    ``(plan_id, group_id)`` to the number of attempts in that Slurm task, which decides whether
+    the sacct peak memory belongs to this attempt alone.
+    """
     log = _group_log(attempt.get("attempt_log_path"), log_cache)
     aid = attempt["attempt_id"]
     finished = log["finished"].get(aid)
     started = log["started"].get(aid)
+    alone = (group_sizes or {}).get((attempt.get("plan_id"), attempt.get("group_id"))) == 1
     fields: dict[str, Any] = {}
     if started:
         fields["started_at"] = started.get("timestamp")
     if finished:
         fields.update(ended_at=finished.get("timestamp"), elapsed_seconds=finished.get("elapsed_seconds"),
                       exit_reason=finished.get("reason") or finished.get("outcome"))
-        return outcome_status(finished), fields
+        status = outcome_status(finished)
+        if finished.get("exit_code") is not None:
+            fields["exit_code"] = finished["exit_code"]
+        if status in GENERIC_FAILURES:
+            killed = finished.get("exit_code") in KILL_EXIT_CODES
+            last = bool(log["started"]) and next(reversed(log["started"])) == aid
+            found = stderr_class(config, attempt) if (killed or last) else None
+            if found:
+                return found, {**fields, "exit_reason": f"slurm stderr: {found}"}
+        if alone and attempt.get("slurm_job_id") and not attempt.get("max_rss_gb"):
+            fields.update(_memory_fields(probe(attempt) or {}))
+        return status, fields
     if is_complete(nodes_dir, attempt["node_id"], "marker"):
         return st.SUCCEEDED, {**fields, "exit_reason": "complete artifact; no outcome in the group log"}
     if not attempt.get("slurm_job_id"):
@@ -100,15 +139,69 @@ def classify_attempt(
     for key in ("elapsed_seconds", "exit_code"):
         if slurm.get(key) is not None and key not in fields:
             fields[key] = slurm[key]
-    if started:
-        return failure or st.FAILED_UNKNOWN, {**fields, "exit_reason": slurm.get("slurm_state")}
-    if log["exists"]:
-        return st.NOT_STARTED, {**fields, "exit_reason": f"group ended ({slurm.get('slurm_state')}) before this node started"}
-    return failure or st.FAILED_UNKNOWN, {**fields, "exit_reason": f"no group log; Slurm state {slurm.get('slurm_state')}"}
+    if alone:
+        fields.update(_memory_fields(slurm))
+    if started or not log["exists"]:
+        reason = slurm.get("slurm_state")
+        if failure in (None, st.FAILED_UNKNOWN):
+            found = stderr_class(config, attempt)
+            if found:
+                failure, reason = found, f"slurm stderr: {found} (sacct: {slurm.get('slurm_state')})"
+        if not started:
+            reason = f"no group log; Slurm state {reason}"
+        return failure or st.FAILED_UNKNOWN, {**fields, "exit_reason": reason}
+    return st.NOT_STARTED, {**fields, "exit_reason": f"group ended ({slurm.get('slurm_state')}) before this node started"}
+
+
+def _memory_fields(slurm: Mapping[str, Any]) -> dict[str, Any]:
+    """``max_rss_gb`` from a terminal sacct record, else nothing (sacct may lag the log)."""
+    state = (slurm.get("slurm_state") or "").upper()
+    if slurm.get("max_rss_gb") is None or not any(token in state for token in TERMINAL_SLURM):
+        return {}
+    return {"max_rss_gb": slurm["max_rss_gb"], "max_rss_source": "slurm"}
+
+
+def group_sizes(conn) -> dict[tuple[Any, Any], int]:
+    """Attempts per ``(plan_id, group_id)``: one Slurm task runs one group."""
+    found = rows(conn, "SELECT plan_id, group_id, COUNT(*) AS n FROM attempts WHERE group_id IS NOT NULL GROUP BY plan_id, group_id")
+    return {(r["plan_id"], r["group_id"]): r["n"] for r in found}
+
+
+def backfill_memory(conn, probe: Probe, hours: float = MEMORY_BACKFILL_HOURS) -> int:
+    """Fill ``max_rss_gb`` of recently ended single-node attempts that sacct could not report yet.
+
+    Once sacct says the job is over, an attempt with no figure is marked ``max_rss_source =
+    'unavailable'`` so it is never probed again. Returns the number of attempts completed.
+    """
+    sizes = group_sizes(conn)
+    horizon = (datetime.now(timezone.utc) - timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%S")
+    candidates = rows(
+        conn,
+        """SELECT * FROM attempts WHERE slurm_job_id IS NOT NULL AND max_rss_gb IS NULL AND max_rss_source IS NULL
+           AND (status = 'succeeded' OR status LIKE 'failed_%') AND updated_at >= ? ORDER BY attempt_id""",
+        (horizon,),
+    )
+    done = 0
+    for attempt in candidates:
+        if sizes.get((attempt["plan_id"], attempt["group_id"])) != 1:
+            continue
+        slurm = probe(attempt) or {}
+        state = (slurm.get("slurm_state") or "").upper()
+        if not any(token in state for token in TERMINAL_SLURM):
+            continue
+        found = _memory_fields(slurm)
+        conn.execute("UPDATE attempts SET max_rss_gb = ?, max_rss_source = ? WHERE attempt_id = ?",
+                     (found.get("max_rss_gb"), found.get("max_rss_source", "unavailable"), attempt["attempt_id"]))
+        done += bool(found)
+    return done
 
 
 def collect(config: dict[str, Any], plan: str | None = None, probe: Probe | None = None) -> dict[str, int]:
-    """Update active attempts (of one plan, or all), record complete artifacts; return status counts."""
+    """Update active attempts (of one plan, or all), record complete artifacts; return status counts.
+
+    Also completes memory figures that sacct lagged on, and rewrites ``resource_assessment.tsv``
+    of every plan whose attempts changed (and of ``plan``).
+    """
     probe = probe or sacct_probe
     nodes_dir = configured_path(config, "nodes_dir")
     clauses = [f"status IN ({','.join('?' for _ in st.ACTIVE)})"]
@@ -119,8 +212,9 @@ def collect(config: dict[str, Any], plan: str | None = None, probe: Probe | None
     with connect(registry_path(config)) as conn:
         active = rows(conn, "SELECT * FROM attempts WHERE " + " AND ".join(clauses) + " ORDER BY attempt_id", params)
         unknown = [r["id"] for r in rows(conn, "SELECT id FROM nodes WHERE artifact_path IS NULL ORDER BY id")]
+        sizes = group_sizes(conn)
     log_cache: dict[str, dict[str, Any]] = {}
-    updates = [(a, *classify_attempt(a, nodes_dir, log_cache, probe)) for a in active]
+    updates = [(a, *classify_attempt(a, nodes_dir, log_cache, probe, config=config, group_sizes=sizes)) for a in active]
     # unknown artifacts, plus the ones just rebuilt (a forced rebuild replaces the recorded summary)
     rebuilt = [a["node_id"] for a, status, _ in updates if status == st.SUCCEEDED]
     complete = [n for n in dict.fromkeys(unknown + rebuilt) if is_complete(nodes_dir, n, "marker")]
@@ -133,16 +227,105 @@ def collect(config: dict[str, Any], plan: str | None = None, probe: Probe | None
                 """
                 UPDATE attempts SET status = ?, started_at = COALESCE(?, started_at), ended_at = COALESCE(?, ended_at),
                   elapsed_seconds = COALESCE(?, elapsed_seconds), exit_code = COALESCE(?, exit_code),
-                  exit_reason = COALESCE(?, exit_reason), updated_at = ?
+                  exit_reason = COALESCE(?, exit_reason), max_rss_gb = COALESCE(?, max_rss_gb),
+                  max_rss_source = COALESCE(?, max_rss_source), updated_at = ?
                 WHERE attempt_id = ?
                 """,
                 (status, fields.get("started_at"), fields.get("ended_at"), fields.get("elapsed_seconds"),
-                 fields.get("exit_code"), fields.get("exit_reason"), now, attempt["attempt_id"]),
+                 fields.get("exit_code"), fields.get("exit_reason"), fields.get("max_rss_gb"),
+                 fields.get("max_rss_source"), now, attempt["attempt_id"]),
             )
         for node_id in complete:
             record_artifact(conn, node_id, str(artifact_dir(nodes_dir, node_id)), read_marker(nodes_dir, node_id).get("summary"))
         refresh_statuses(conn, list(dict.fromkeys([a["node_id"] for a, _, _ in updates] + complete)))
+        filled = backfill_memory(conn, probe)
         update_metadata(conn)
     if complete:
         counts["artifacts_recorded"] = len(complete)  # includes artifacts of attempts that just succeeded
+    if filled:
+        counts["memory_backfilled"] = filled
+    for plan_id in sorted({plan} - {None} | {a["plan_id"] for a, _, _ in updates if a.get("plan_id")}):
+        write_resource_assessment(config, plan_id)
     return counts
+
+
+ASSESSMENT_COLUMNS = [
+    "node_id", "kind", "attempt_id", "status", "resource_model_id", "predicted_time_minutes",
+    "observed_time_minutes", "time_prediction_ratio", "allocated_time_minutes", "time_vs_allocation",
+    "predicted_ram_gb", "observed_max_rss_gb", "max_rss_source", "ram_prediction_ratio", "allocated_ram_gb",
+    "ram_vs_allocation", "resource_limit_status", "verdict",
+]
+TIGHT, LOOSE = 0.9, 0.25  # use above TIGHT of the allocation: tight; below LOOSE on every known axis: over-allocated
+
+
+def write_resource_assessment(config: dict[str, Any], plan_id: str) -> Path | None:
+    """Compare predictions with what happened, per attempt of a plan: ``resource_assessment.tsv``.
+
+    ``verdict`` is ``oom``/``timeout`` for those failures, else ``ram_tight``/``time_tight``
+    when an observed figure is above 90% of its allocation, ``over_allocated`` when every known
+    figure is below 25%, ``unknown`` when nothing was observed, and ``ok``. Memory ratios exist
+    only where sacct gave a figure for the attempt alone (single-node groups).
+    """
+    plan_dir = configured_path(config, "plans_dir") / plan_id
+    predictions_path = plan_dir / "resource_predictions.tsv"
+    if not predictions_path.exists():
+        return None
+    predictions = {r["node_id"]: r for r in read_tsv(predictions_path)}
+    with connect(registry_path(config)) as conn:
+        attempts = rows(
+            conn,
+            "SELECT a.*, n.kind AS kind FROM attempts a JOIN nodes n ON n.id = a.node_id WHERE a.plan_id = ? ORDER BY a.node_id, a.attempt",
+            (plan_id,),
+        )
+    out = []
+    for attempt in attempts:
+        prediction = predictions.get(attempt["node_id"], {})
+        minutes = attempt["elapsed_seconds"] / 60.0 if attempt["elapsed_seconds"] is not None else None
+        rss = attempt["max_rss_gb"]
+        time_use = _ratio(minutes, attempt["allocated_time_minutes"])
+        ram_use = _ratio(rss, attempt["allocated_ram_gb"])
+        out.append({
+            "node_id": attempt["node_id"], "kind": attempt["kind"], "attempt_id": attempt["attempt_id"], "status": attempt["status"],
+            "resource_model_id": prediction.get("resource_model_id", ""),
+            "predicted_time_minutes": prediction.get("predicted_time_minutes", ""),
+            "observed_time_minutes": _fmt(minutes),
+            "time_prediction_ratio": _fmt(_ratio(minutes, _float(prediction.get("predicted_time_minutes")))),
+            "allocated_time_minutes": attempt["allocated_time_minutes"], "time_vs_allocation": _fmt(time_use),
+            "predicted_ram_gb": prediction.get("predicted_ram_gb", ""),
+            "observed_max_rss_gb": _fmt(rss), "max_rss_source": attempt["max_rss_source"] or "",
+            "ram_prediction_ratio": _fmt(_ratio(rss, _float(prediction.get("predicted_ram_gb")))),
+            "allocated_ram_gb": attempt["allocated_ram_gb"], "ram_vs_allocation": _fmt(ram_use),
+            "resource_limit_status": prediction.get("resource_limit_status", ""),
+            "verdict": _verdict(attempt["status"], time_use, ram_use),
+        })
+    write_tsv(plan_dir / "resource_assessment.tsv", out, ASSESSMENT_COLUMNS)
+    return plan_dir / "resource_assessment.tsv"
+
+
+def _verdict(status: str, time_use: float | None, ram_use: float | None) -> str:
+    if status == st.FAILED_OOM:
+        return "oom"
+    if status == st.FAILED_TIMEOUT:
+        return "timeout"
+    if ram_use is not None and ram_use > TIGHT:
+        return "ram_tight"
+    if time_use is not None and time_use > TIGHT:
+        return "time_tight"
+    known = [u for u in (time_use, ram_use) if u is not None]
+    if not known:
+        return "unknown"
+    return "over_allocated" if all(u < LOOSE for u in known) else "ok"
+
+
+def _float(value: Any) -> float | None:
+    return None if value in (None, "") else float(value)
+
+
+def _ratio(observed: float | None, base: Any) -> float | None:
+    if observed is None or base in (None, "", 0):
+        return None
+    return observed / float(base)
+
+
+def _fmt(value: float | None) -> str:
+    return "" if value is None else f"{value:.4f}"

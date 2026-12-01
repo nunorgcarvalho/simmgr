@@ -44,7 +44,8 @@ def _selection(p: argparse.ArgumentParser) -> None:
 
 def _planning(p: argparse.ArgumentParser) -> None:
     p.add_argument("--chain", action="store_true", help="plan every wave now, each array afterany its parents' arrays")
-    p.add_argument("--retry-policy", choices=["oom", "timeout"], help="scale the previous attempt's allocation")
+    p.add_argument("--retry-policy", choices=["oom", "timeout", "auto"],
+                   help="retry nodes that failed that way with more of the resource (auto: both)")
     p.add_argument("--resource-model", help="'latest' (default: per kind), 'none', or a model file")
     p.add_argument("--one-node-per-group", action="store_true", help="no group packing (every node its own array task)")
     p.add_argument("--max-nodes-per-group", type=int)

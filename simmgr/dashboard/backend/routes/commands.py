@@ -26,7 +26,7 @@ def collect(request: Request, body: CollectStatusRequest):
 @router.post("/commands/learn-resources")
 def learn_resources(request: Request):
     context = request.app.state.dashboard_context
-    return run_command(context, "learn_resources", {}, lambda: api.learn_resources(context.project_config_path))
+    return run_command(context, "learn_resources", {}, lambda: api.learn_resources_by_kind(context.project_config_path))
 
 
 @router.post("/commands/export-registry")

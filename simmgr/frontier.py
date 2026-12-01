@@ -28,7 +28,7 @@ import sqlite3
 from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Iterable, Mapping, Sequence
+from typing import Callable, Iterable, Mapping, Sequence
 
 from . import status as st
 from .artifacts import is_complete
@@ -206,14 +206,15 @@ def compute_frontier(
     force: Iterable[str] = (),
     force_descendants: bool = False,
     retry_failed: bool = False,
+    retry: Callable[[str, str], tuple[bool, str]] | None = None,
     stale_after: float = DEFAULT_STALE_AFTER,
 ) -> Frontier:
     """Classify ``targets`` and their ancestors (see the module docstring).
 
     ``force`` names nodes to rebuild even though they are done (it does not reach their
     descendants unless ``force_descendants``, which also adds those descendants to the targets).
-    ``retry_failed`` makes a node whose latest attempt failed schedulable again (retry policies
-    are S5's; this is the switch they use). ``depend_on_in_flight`` lets a node depend on the
+    ``retry_failed`` makes every node whose latest attempt failed schedulable again; ``retry``
+    (``(node_id, status) -> (retry, reason)``, see :mod:`simmgr.retry`) decides node by node. ``depend_on_in_flight`` lets a node depend on the
     Slurm job of an in-flight parent (chaining on Slurm); a local run sets it to false.
     """
     forced = set(force)
@@ -248,7 +249,9 @@ def compute_frontier(
         if claim.exists() and not is_stale(claim, stale_after):
             return UNAVAILABLE, "claimed: a live process holds the node's claim", -1, ()
         if node.status in st.FAILED and not (retry_failed or is_forced):
-            return UNAVAILABLE, f"failed: latest attempt {node.status}", -1, ()
+            again, why = retry(node.id, node.status) if retry else (False, "")
+            if not again:
+                return UNAVAILABLE, why or f"failed: latest attempt {node.status}", -1, ()
         wave, jobs = 0, set()
         for parent in node.parents:
             verdict = classify(parent)

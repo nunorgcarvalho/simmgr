@@ -36,6 +36,7 @@ from .ids import attempt_id as make_attempt_id
 from .registry import connect, record_artifact, refresh_statuses, row, transaction, update_metadata
 from .artifacts import is_complete, read_marker
 from .nodestore import artifact_dir
+from .retry import RetryRules, decider
 from .scheduler import SELECTED_COLUMNS, SKIPPED_COLUMNS, group_log_path, tool_handles
 from .state import next_number
 from .time_utils import utc_now
@@ -110,8 +111,9 @@ def run_local(
     with connect(registry_path(config)) as conn:
         graph = load_graph(conn)
         targets = select(conn, graph, selection)
+        retry = decider(conn, graph, RetryRules.from_config(config, retry_failed))
     frontier = compute_frontier(graph, targets, nodes_dir, chain=True, depend_on_in_flight=False, force=force,
-                                force_descendants=force_descendants, retry_failed=retry_failed, stale_after=stale_after)
+                                force_descendants=force_descendants, retry_failed=retry_failed, retry=retry, stale_after=stale_after)
     planned = frontier.planned
     skipped = {n: frontier.reason.get(n, "") for n in frontier.ids(UNAVAILABLE)}
     if not planned:

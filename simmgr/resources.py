@@ -102,9 +102,43 @@ def node_features(config: dict[str, Any], conn: sqlite3.Connection, node_ids: It
     return out
 
 
-def _feature_config(config: dict[str, Any]) -> dict[str, Any]:
-    """Feature options of the learned models (``resources.model``; empty: every numeric feature)."""
-    return dict(config.get("resources", {}).get("model") or {})
+def _feature_config(config: dict[str, Any], kind: str | None = None) -> dict[str, Any]:
+    """Feature options of the model of ``kind``: ``resources.model``, overridden key by key by
+    ``resources.kinds.<kind>.model`` (empty: every numeric feature the tool or spec offers)."""
+    resources = config.get("resources", {})
+    options = dict(resources.get("model") or {})
+    if kind:
+        options.update((resources.get("kinds") or {}).get(kind, {}).get("model") or {})
+    return options
+
+
+def learn_resources_by_kind(
+    project_config: str | Path | None = None, global_config: str | Path | None = None
+) -> dict[str, str]:
+    """One model per node kind that has at least two successful timed attempts.
+
+    Returns ``{kind: path}`` for the kinds learned and ``{kind: "skipped: ..."}`` for the rest.
+    Each model uses the features of its own kind (the tool's ``features(kind, spec)``, narrowed
+    by ``resources.kinds.<kind>.model``), so kinds with different specs never share coefficients.
+    """
+    config = load_project_config(project_config, global_config)
+    with connect(registry_path(config)) as conn:
+        counts = {
+            r["kind"]: r["n"]
+            for r in rows(
+                conn,
+                """SELECT n.kind AS kind, COUNT(*) AS n FROM attempts a JOIN nodes n ON n.id = a.node_id
+                   WHERE a.status = 'succeeded' AND a.elapsed_seconds IS NOT NULL GROUP BY n.kind""",
+            )
+        }
+        kinds = [r["kind"] for r in rows(conn, "SELECT DISTINCT kind FROM nodes ORDER BY kind")]
+    out: dict[str, str] = {}
+    for kind in kinds:
+        if counts.get(kind, 0) < 2:
+            out[kind] = f"skipped: {counts.get(kind, 0)} successful timed attempts (need 2)"
+        else:
+            out[kind] = str(learn_resources(project_config, global_config, kind=kind))
+    return out
 
 
 def learn_resources(
@@ -112,7 +146,7 @@ def learn_resources(
 ) -> Path:
     """Fit the runtime and memory models on finished attempts of one kind (all kinds if None)."""
     config = load_project_config(project_config, global_config)
-    feature_cfg = _feature_config(config)
+    feature_cfg = _feature_config(config, kind)
     kind_clause = "AND n.kind = ?" if kind else ""
     params = (kind,) if kind else ()
     with connect(registry_path(config)) as conn:
@@ -201,7 +235,8 @@ def predict_nodes(
 
     ``resource_model``: ``None`` or ``"latest"`` uses the newest model trained on the node's
     kind, if any; ``"none"`` uses only the per-kind fallbacks; a path uses that model for every
-    kind. ``retry_policy`` ``oom``/``timeout`` multiplies the previous attempt's allocation.
+    kind. ``retry_policy`` ``oom``/``timeout``/``auto`` multiplies the previous allocation of the matching
+    resource when the node's latest attempt failed that way (see :mod:`simmgr.retry`).
     """
     resources = config["resources"]
     per_kind = resources.get("kinds") or {}
@@ -239,10 +274,11 @@ def predict_nodes(
             reason = "kind fallback" if defaults else "fallback"
             model_id = "fallback"
         latest = latest_attempts.get(item["node_id"])
-        if retry_policy == "oom" and latest and latest.get("allocated_ram_gb"):
+        failed_with = (latest or {}).get("status")  # a latest row without a status scales blindly (older callers)
+        if retry_policy in ("oom", "auto") and latest and latest.get("allocated_ram_gb") and failed_with in (None, st.FAILED_OOM):
             predicted_ram = max(predicted_ram, float(latest["allocated_ram_gb"]) * float(resources["oom_retry_multiplier"]))
             reason = "retry after OOM"
-        if retry_policy == "timeout" and latest and latest.get("allocated_time_minutes"):
+        if retry_policy in ("timeout", "auto") and latest and latest.get("allocated_time_minutes") and failed_with in (None, st.FAILED_TIMEOUT):
             predicted_time = max(predicted_time, float(latest["allocated_time_minutes"]) * float(resources["timeout_retry_multiplier"]))
             reason = "retry after timeout"
         need_time = predicted_time * float(resources["safety_time_multiplier"])
@@ -410,10 +446,13 @@ def _fit_censored_log_linear(x: np.ndarray, observations: list[dict[str, Any]], 
 
 
 def latest_attempts(conn: sqlite3.Connection, node_ids: Iterable[str]) -> dict[str, dict[str, Any]]:
-    """The newest attempt of each node, for retry multipliers."""
+    """The newest attempt that was a run (not a non-run) of each node, for retry multipliers."""
     out: dict[str, dict[str, Any]] = {}
     for node_id in dict.fromkeys(node_ids):
-        found = conn.execute("SELECT * FROM attempts WHERE node_id = ? ORDER BY attempt DESC LIMIT 1", (node_id,)).fetchone()
+        found = conn.execute(
+            f"SELECT * FROM attempts WHERE node_id = ? AND status NOT IN ({','.join('?' for _ in st.NOT_RUN)}) ORDER BY attempt DESC LIMIT 1",
+            (node_id, *sorted(st.NOT_RUN)),
+        ).fetchone()
         if found is not None:
             out[node_id] = dict(found)
     return out

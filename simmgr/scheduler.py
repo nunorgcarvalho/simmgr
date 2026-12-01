@@ -42,6 +42,7 @@ from .ids import attempt_id as make_attempt_id
 from .node_commands import exit_code
 from .packing import Array, Group, Item, link_arrays, pack_arrays, pack_groups, submission_order
 from .registry import connect, refresh_statuses, row, transaction, update_metadata
+from .retry import RetryRules, decider
 from .resources import latest_attempts, node_features, predict_nodes
 from .sbatch import SubmissionError, render_script, run_sbatch, sbatch_argv
 from .state import next_number
@@ -93,6 +94,7 @@ def make_plan(
     force_descendants: bool = False,
     retry_failed: bool = False,
     retry_policy: str | None = None,
+    respect_attempt_cap: bool = False,
     resource_model: str | None = None,
     one_node_per_group: bool = False,
     max_nodes_per_group: int | None = None,
@@ -105,17 +107,18 @@ def make_plan(
         unknown_forced = [n for n in force if n not in graph.nodes]
         if unknown_forced:
             raise KeyError(f"not registered: {', '.join(unknown_forced)}")
+        rules = RetryRules.from_config(config, retry_failed, retry_policy, respect_attempt_cap)
         frontier = compute_frontier(
             graph, targets, nodes_dir, chain=chain, force=force, force_descendants=force_descendants,
-            retry_failed=retry_failed, stale_after=float(config.get("scheduler", {}).get("stale_after", 900)),
+            retry_failed=retry_failed and not respect_attempt_cap, retry=decider(conn, graph, rules), stale_after=float(config.get("scheduler", {}).get("stale_after", 900)),
         )
         planned = frontier.planned
         if not planned:
             return PlanResult(frontier)
         features = node_features(config, conn, planned)
-        previous = latest_attempts(conn, planned) if retry_policy else {}
+        previous = latest_attempts(conn, planned)
     predictions = predict_nodes(
-        config, [{"node_id": n, **features[n]} for n in planned], resource_model, retry_policy, previous
+        config, [{"node_id": n, **features[n]} for n in planned], resource_model, rules.escalation, previous
     )
     handles = tool_handles(graph.nodes[n].tool for n in planned)
     items = []
@@ -145,7 +148,7 @@ def make_plan(
     plan_dir.mkdir(parents=True, exist_ok=False)
     flags = {
         "chain": chain, "force": sorted(force), "force_descendants": force_descendants, "retry_failed": retry_failed,
-        "retry_policy": retry_policy, "resource_model": resource_model, "one_node_per_group": one_node_per_group,
+        "retry_policy": retry_policy, "respect_attempt_cap": respect_attempt_cap, "resource_model": resource_model, "one_node_per_group": one_node_per_group,
         "max_nodes_per_group": max_nodes,
     }
     _write_plan(config, plan_id, plan_dir, graph, frontier, predictions, groups, arrays, selection, flags)
@@ -471,7 +474,8 @@ def run_until_done(
     counts: dict[str, int] = {}
     for number in range(1, max_rounds + 1):
         collect(config, probe=probe)
-        result = make_plan(config, selection, chain=chain, force=force if number == 1 else (), **plan_options)
+        result = make_plan(config, selection, chain=chain, force=force if number == 1 else (),
+                           **{**plan_options, "respect_attempt_cap": True})
         if not result.empty:
             submitted = submit_plan(config, result.plan_id)
             plans.append(result.plan_id)

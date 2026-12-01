@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import re
 import subprocess
-from typing import Any
+from pathlib import Path
+from typing import Any, Mapping
 
 from . import status as st
+from .config import configured_path
 
 
 def sacct_attempt_info(slurm_job_id: str | None, array_task_id: str | None = None) -> dict[str, Any]:
@@ -90,3 +92,41 @@ def _parse_max_rss_gb(value: str) -> float | None:
     unit = match.group(2)
     factors = {"": 1 / (1024 * 1024 * 1024), "K": 1 / (1024 * 1024), "M": 1 / 1024, "G": 1, "T": 1024, "P": 1024 * 1024}
     return number * factors[unit]
+
+
+# Slurm and the kernel say these things in the task's stderr when sacct has nothing (or only a
+# generic FAILED). Order matters: a job killed for memory often also mentions the time limit
+# of the step that was cancelled afterwards, so memory is checked first.
+_STDERR_PATTERNS = (
+    (st.FAILED_OOM, re.compile(r"oom[_-]?kill|\boom\b|out[_ ]of[_ ]memory|cannot allocate memory|memoryerror", re.I)),
+    (st.FAILED_TIMEOUT, re.compile(r"due to time limit|reached (the )?time limit|time limit (exceeded|reached)|\bDUE TO TIMEOUT\b", re.I)),
+    (st.FAILED_NODE, re.compile(r"node[_ ]fail|due to preemption|\bpreempt|boot[_ ]fail|node failure", re.I)),
+)
+
+
+def classify_stderr(text: str) -> str | None:
+    """The failure class a task's stderr text evidences (OOM, timeout, node), or None."""
+    for status, pattern in _STDERR_PATTERNS:
+        if pattern.search(text):
+            return status
+    return None
+
+
+def slurm_stderr_path(config: Mapping[str, Any], attempt: Mapping[str, Any]) -> Path | None:
+    """Where the array task of this attempt wrote its stderr (the pattern of ``sbatch.log_pattern``)."""
+    keys = ("plan_id", "array_id", "slurm_job_id", "slurm_array_task_id")
+    if any(attempt.get(k) in (None, "") for k in keys):
+        return None
+    name = f"{attempt['plan_id']}_{attempt['array_id']}.{attempt['slurm_job_id']}_{attempt['slurm_array_task_id']}.err"
+    return configured_path(dict(config), "logs_dir") / "slurm" / name
+
+
+def stderr_class(config: Mapping[str, Any] | None, attempt: Mapping[str, Any], tail_bytes: int = 200_000) -> str | None:
+    """:func:`classify_stderr` of the attempt's stderr file (its last ``tail_bytes``); None if absent."""
+    path = slurm_stderr_path(config, attempt) if config else None
+    if path is None or not path.is_file():
+        return None
+    with path.open("rb") as handle:
+        handle.seek(0, 2)
+        handle.seek(max(0, handle.tell() - tail_bytes))
+        return classify_stderr(handle.read().decode("utf-8", errors="replace"))

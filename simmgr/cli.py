@@ -8,7 +8,7 @@ from .init_project import init_project
 from .query_runs import query_runs, should_print_status_summary, status_summary_text
 from .node_commands import run_node_command, run_node_group_command
 from .claims import DEFAULT_STALE_AFTER
-from .resources import learn_resources
+from .resources import learn_resources, learn_resources_by_kind
 from .run_local import format_summary, run_local
 from .suggest_pilot import suggest_pilot
 
@@ -37,7 +37,7 @@ def main(argv: list[str] | None = None) -> int:
 
     learn = sub.add_parser("learn-resources")
     _project_args(learn)
-    learn.add_argument("--kind", help="train on attempts of this node kind only")
+    learn.add_argument("--kind", help="train on attempts of this node kind only (default: one model per kind)")
 
     node = sub.add_parser("run-node", help="build one node's artifact (skips a complete node, refuses a claimed one)")
     _project_args(node)
@@ -97,7 +97,11 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == "suggest-pilot":
         print(suggest_pilot(args.project_config, args.n_runs, args.output, args.seed, args.global_config, kind=args.kind))
     elif args.command == "learn-resources":
-        print(learn_resources(args.project_config, args.global_config, kind=args.kind))
+        if args.kind:
+            print(learn_resources(args.project_config, args.global_config, kind=args.kind))
+        else:
+            for kind, result in learn_resources_by_kind(args.project_config, args.global_config).items():
+                print(f"{kind}\t{result}")
     elif args.command == "run-node":
         return run_node_command(args.project_config, args.node, args.tool, args.force, args.stale_after, args.global_config)
     elif args.command == "run-node-group":
