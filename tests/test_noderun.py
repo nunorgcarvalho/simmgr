@@ -226,3 +226,24 @@ def test_concurrent_processes_build_a_node_once(nodes: Path, tmp_path: Path) -> 
     assert len(lines(log)) == 1, "the tool ran exactly once across all processes"
     assert is_complete(nodes, node.id, "full") and not claim_path(nodes, node.id).exists()
     assert not list(node_dir(nodes, node.id).glob("work-*"))
+
+
+def test_a_child_records_its_parents_content_so_a_changed_rebuild_shows_as_stale(nodes: Path, tmp_path: Path) -> None:
+    from simmgr.artifacts import artifact_digest, stale_inputs
+    from simmgr.atomic_io import atomic_write_json
+    from simmgr.nodestore import marker_path
+
+    pop, cohort, est = chain(nodes, tmp_path / "log")
+    for node in (pop, cohort, est):
+        assert run_node(nodes, node.id, handle()).outcome == BUILT
+    assert read_marker(nodes, cohort.id)["inputs"] == {pop.id: artifact_digest(read_marker(nodes, pop.id))}
+    assert read_marker(nodes, pop.id)["inputs"] == {}
+    assert stale_inputs(nodes, cohort.id) == [] and stale_inputs(nodes, est.id) == []
+    # a forced rebuild of a correct tool gives the same content: the child stays fresh
+    assert run_node(nodes, pop.id, handle(), force=True).outcome == BUILT
+    assert stale_inputs(nodes, cohort.id) == []
+    # a rebuild that differs (here: the parent's recorded content changed) flags the direct child only
+    marker = read_marker(nodes, pop.id)
+    marker["files"]["data.txt"]["sha256"] = "0" * 64
+    atomic_write_json(marker_path(nodes, pop.id), marker)
+    assert stale_inputs(nodes, cohort.id) == [pop.id] and stale_inputs(nodes, est.id) == []

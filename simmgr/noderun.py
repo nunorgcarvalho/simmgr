@@ -27,12 +27,14 @@ from . import status as st
 from .artifacts import (
     AlreadyPublished,
     ArtifactError,
+    artifact_digest,
     clean_work_dirs,
     collect_summary,
     is_complete,
     new_work_dir,
     open_artifact,
     publish,
+    read_marker,
 )
 from .claims import DEFAULT_HEARTBEAT_INTERVAL, DEFAULT_STALE_AFTER, try_claim
 from .events import EventSink, node_event
@@ -191,6 +193,7 @@ def run_node(
                 nodes_dir, node, work, summary,
                 tool_name=tool.name, tool_version=tool_version(tool), owner=claim.owner,
                 elapsed_seconds=elapsed, replace=force,
+                input_digests={pid: artifact_digest(read_marker(nodes_dir, pid)) for pid in sorted(set(node.inputs.values()))},
             )
         except AlreadyPublished as exc:
             emit("skipped", reason=str(exc))

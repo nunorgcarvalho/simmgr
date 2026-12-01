@@ -130,6 +130,30 @@ def read_marker(nodes_dir: str | Path, node_id: str) -> dict[str, Any]:
     return loads_strict(marker_path(nodes_dir, node_id).read_text(encoding="utf-8"))
 
 
+def artifact_digest(marker: Mapping[str, Any]) -> str:
+    """A digest of an artifact's content: its file names, sizes and sha256 sums."""
+    from .canonical import canonical_digest
+
+    return canonical_digest(dict(marker.get("files") or {}))
+
+
+def stale_inputs(nodes_dir: str | Path, node_id: str) -> list[str]:
+    """Parents whose artifact no longer matches the one this node's artifact was built from.
+
+    A ``--force`` rebuild of a parent keeps its children (design: identity covers behavior, so a
+    correct rebuild gives the same content). If the rebuild differs anyway (a nondeterministic
+    tool, or a repaired artifact), the children built from the old content are listed here.
+    A parent without a complete artifact is listed too; markers from before ``inputs`` was
+    recorded have nothing to compare and report nothing.
+    """
+    recorded = read_marker(nodes_dir, node_id).get("inputs") or {}
+    stale = []
+    for parent, digest in sorted(recorded.items()):
+        if not is_complete(nodes_dir, parent, "marker") or artifact_digest(read_marker(nodes_dir, parent)) != digest:
+            stale.append(parent)
+    return stale
+
+
 def open_artifact(nodes_dir: str | Path, node_id: str, verify: str = "size") -> Artifact:
     """The :class:`Artifact` handed to tools, or ``ArtifactError`` if the node is not complete."""
     result = check_artifact(nodes_dir, node_id, verify)
@@ -174,8 +198,12 @@ def publish(
     owner: Mapping[str, Any] | None = None,
     elapsed_seconds: float | None = None,
     replace: bool = False,
+    input_digests: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     """Write the marker into ``work`` and rename it to ``artifact/``; return the marker.
+
+    ``input_digests`` (parent node id to :func:`artifact_digest`) is recorded as ``inputs`` so
+    that :func:`stale_inputs` can tell later that a parent was rebuilt with different content.
 
     Raises :class:`ArtifactError` if the output is invalid, or if a complete artifact already
     exists and ``replace`` is false (somebody else finished first; the caller discards ``work``).
@@ -197,6 +225,7 @@ def publish(
         "tool_version": tool_version,
         "simmgr_version": __version__,
         "files": files,
+        "inputs": dict(input_digests or {}),
         "summary": dict(summary),
         "created_at": utc_now(),
         "elapsed_seconds": elapsed_seconds,

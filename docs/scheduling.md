@@ -9,7 +9,7 @@ How simmgr turns registered nodes into Slurm arrays or local work (integration d
 
 ```
 simmgr plan    [selection] [--chain] [--force NODE ...] [--force-descendants] [--retry-failed]
-               [--retry-policy oom|timeout] [--resource-model latest|none|FILE]
+               [--retry-policy oom|timeout|auto] [--resource-model latest|none|FILE]
                [--one-node-per-group] [--max-nodes-per-group N]
 simmgr submit  [--plan plan_NNN|latest] [--dry-run]
 simmgr collect [--plan plan_NNN]
@@ -104,6 +104,63 @@ started, and `not_started_due_to_group_failure` for one that never started in a 
 It then records every complete artifact the registry does not know (whoever made it, for
 example a manual `run-node`) and refreshes statuses, which moves the frontier.
 
+**Failure classes.** sacct's state gives the class when it is specific (`OUT_OF_MEMORY`,
+`TIMEOUT`, `NODE_FAIL`/`PREEMPTED`/`BOOT_FAIL`). When sacct has nothing, or only a generic
+`FAILED`/`CANCELLED`, the array task's stderr file (`logs/slurm/<plan>_<array>.<job>_<task>.err`)
+decides: `oom_kill`/`Out of memory`/`MemoryError` is OOM, `DUE TO TIME LIMIT` is a timeout,
+`NODE_FAIL`/`PREEMPTION`/`BOOT_FAIL` a node failure (memory wins when several appear). stderr
+belongs to the whole group, so it is applied only to the one node that had started and not
+finished; a node that *finished* with a generic failure is reclassified from stderr only when
+it was killed by a signal (exit code -9/137) or was the last node to start in its group, so an
+early ordinary failure never inherits a later node's OOM. A group whose job ended before a node
+started marks that node `not_started_due_to_group_failure`.
+
+**Memory and the assessment.** `max_rss_gb` (source `slurm`) is recorded only for an attempt
+alone in its task, because sacct reports one peak per task. Attempts that ended before sacct
+had the figure are completed by a later collect (within 48 hours; once sacct says the job is
+over without a figure the attempt is marked `unavailable` and not probed again). Each collect
+rewrites `plans/<plan>/resource_assessment.tsv` for the plans it touched: prediction versus
+observation per attempt (time and memory ratios, use of the allocation) and a `verdict`
+(`oom`, `timeout`, `ram_tight`/`time_tight` above 90% of the allocation, `over_allocated`
+below 25%, `ok`, `unknown`).
+
+## Retries (`simmgr/retry.py`)
+
+A node whose latest run failed is unavailable unless a rule lets it through (`blocked_by_parent`
+and `claimed_elsewhere` are not runs and do not count). Rules, in order:
+
+1. **Ceiling.** A `failed_oom` whose allocation was already `max_ram_gb`, or a `failed_timeout`
+   already at `max_job_time_minutes`, is not retried: the request cannot grow. Raise the limit.
+2. **`--retry-failed`**: every failed status.
+3. **`--retry-policy oom|timeout|auto`**: nodes that failed that way (`auto`: either), each with
+   the previous allocation of that resource times `oom_retry_multiplier`/`timeout_retry_multiplier`.
+4. **Automatic**, no flag: `retry.auto` (default `not_started_due_to_group_failure` and
+   `failed_node`), which say nothing about the node itself. Listing `failed_oom`/`failed_timeout`
+   there also turns on the matching escalation.
+
+**Cap.** `retry.max_attempts` (default 3; `null` for none) bounds the runs of one node. It always
+bounds automatic retries and `run --until-done` (which passes `--retry-failed` every round and
+would otherwise loop on a deterministic failure); a single `plan --retry-failed` or
+`--retry-policy` ignores it. Local runs retry by the same rules.
+
+```yaml
+retry:
+  max_attempts: 3
+  auto: [not_started_due_to_group_failure, failed_node]
+```
+
+## Resource models per kind
+
+`learn-resources` without `--kind` fits one model per node kind (`resource_model_NNN.json`, each
+recording its kind) for every kind with at least two successful timed attempts and reports the
+rest as skipped; a node is predicted with the newest model of its own kind, else the kind
+fallback. Features are the tool's `features(kind, spec)` or the spec's numeric leaves.
+`resources.model` sets feature options for every kind and `resources.kinds.<kind>.model`
+overrides it key by key for one kind (`numeric_parameters`, `categorical_parameters`,
+`include_log_terms`, `include_square_terms`, `include_pairwise_products`, `ridge_lambda`).
+Memory is fitted from exact peaks (single-node attempts with a sacct figure) and censored
+bounds (success: below the allocation; OOM: above it).
+
 ## Decisions
 
 **`blocked` (exit 3) and `claimed` (exit 75) are non-runs.** Their attempts are kept as a
@@ -125,8 +182,9 @@ whole subtree when that is what is wanted (in later waves with `--chain`). On Sl
 node stays `succeeded` while its rebuild is in flight, since the old artifact is valid until
 replaced. A failed rebuild leaves the old artifact in place.
 
-**`not_started_due_to_group_failure` counts as failed** (S1's vocabulary), so such nodes and
-their descendants wait for `--retry-failed`, like any other failure.
+**`not_started_due_to_group_failure` counts as failed** (S1's vocabulary) but is retried
+automatically (see Retries): it says nothing about the node, so waiting for a flag would only
+delay it. Descendants of such a node wait until it has run.
 
 ## Local runs
 
@@ -155,6 +213,12 @@ resources:
   kinds:                         # optional per-kind fallbacks
     population: {time_minutes: 120, ram_gb: 16, cpus: 4}
   model: {}                      # learn-resources feature options (default: every numeric feature)
+  # kinds.<kind>.model: {...}    # the same, for one kind only
+  oom_retry_multiplier: 2.0
+  timeout_retry_multiplier: 2.0
+retry:
+  max_attempts: 3                # runs per node bounding automatic retries and --until-done; null: none
+  auto: [not_started_due_to_group_failure, failed_node]
 slurm:
   partition: short
   account: ""
@@ -169,11 +233,5 @@ scheduler:
 
 ## Seams for later tasks
 
-- **S5 (status collection, retries, resource models per kind).** `collect.classify_attempt` and
-  its `probe` argument (default `sacct`) are where Slurm stderr parsing, per-attempt memory and
-  the resource assessment go. `frontier.compute_frontier(retry_failed=...)` and
-  `scheduler.make_plan(retry_policy=...)` are the retry switches. `resources.predict_nodes` is
-  the prediction seam: learned models are already per kind (`learn-resources --kind K`), with
-  features from `tool.features(kind, spec)` or the spec's numeric leaves.
 - **S6 (selection, export).** `frontier.Selection` takes explicit node ids, so a selection
   expression only has to evaluate to ids.

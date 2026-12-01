@@ -26,6 +26,12 @@ absolute paths to its own files (it is built in a different directory from where
 `check_artifact(verify=)` is `marker`, `size` (default: files exist with the recorded size) or
 `full` (re-hash).
 
+The marker also records `inputs`: for each parent, the digest of the parent's artifact content
+(`artifact_digest`: file names, sizes and sha256 sums) at build time. `stale_inputs(nodes_dir,
+node_id)` lists the parents whose current artifact differs, which is how a child built before a
+`--force` rebuild that changed content is detected (`--force` itself keeps descendants; see
+`docs/scheduling.md`). Markers written before this field report nothing.
+
 ## Claims
 A claim is made by renaming a fully written `claim.tmp-<token>/` to `claim/`; a rename onto a
 non-empty directory fails, so one process wins, atomically, across nodes of a shared file system.
