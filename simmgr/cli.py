@@ -118,9 +118,16 @@ def main(argv: list[str] | None = None) -> int:
 
     sheet_cli.add_parser(sub)
 
+    # --- results and housekeeping (select, export-results, diff-sheet, gc) ---
+    from . import results_cli
+
+    results_cli.add_parsers(sub)
+
     args = parser.parse_args(argv)
     if args.command == "expand-sheet":
         return sheet_cli.run(args)
+    if args.command in results_cli.COMMANDS:
+        return results_cli.run(args)
     if args.command == "init":
         root = init_project(args.project_root, args.global_config, args.force)
         print(root)
