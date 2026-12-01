@@ -28,7 +28,7 @@ import sqlite3
 from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Iterable, Mapping, Sequence
+from typing import Callable, Collection, Iterable, Mapping, Sequence
 
 from . import status as st
 from .artifacts import is_complete
@@ -110,6 +110,21 @@ def load_graph(conn: sqlite3.Connection) -> Graph:
         for r in conn.execute("SELECT id, kind, tool, status, artifact_path FROM nodes ORDER BY id")
     }
     return Graph(nodes, {k: sorted(set(v)) for k, v in children.items()})
+
+
+# attempt statuses that can only come from the Slurm task ending (a node's own failure leaves
+# the task running, so its job id says nothing about other nodes of the group)
+SLURM_ENDED_STATUSES = (st.FAILED_TIMEOUT, st.FAILED_OOM, st.FAILED_NODE)
+
+
+def ended_jobs(conn: sqlite3.Connection) -> set[tuple[str, str]]:
+    """``(slurm_job_id, array_task_id)`` of every attempt Slurm ended by timeout, OOM or node failure."""
+    marks = ",".join("?" for _ in SLURM_ENDED_STATUSES)
+    found = conn.execute(
+        f"SELECT DISTINCT slurm_job_id, slurm_array_task_id FROM attempts WHERE slurm_job_id IS NOT NULL AND status IN ({marks})",
+        SLURM_ENDED_STATUSES,
+    )
+    return {(str(r[0]), "" if r[1] is None else str(r[1])) for r in found}
 
 
 @dataclass(frozen=True)
@@ -208,6 +223,7 @@ def compute_frontier(
     retry_failed: bool = False,
     retry: Callable[[str, str], tuple[bool, str]] | None = None,
     stale_after: float = DEFAULT_STALE_AFTER,
+    ended_jobs: Collection[tuple[str, str]] = (),
 ) -> Frontier:
     """Classify ``targets`` and their ancestors (see the module docstring).
 
@@ -216,6 +232,8 @@ def compute_frontier(
     ``retry_failed`` makes every node whose latest attempt failed schedulable again; ``retry``
     (``(node_id, status) -> (retry, reason)``, see :mod:`simmgr.retry`) decides node by node. ``depend_on_in_flight`` lets a node depend on the
     Slurm job of an in-flight parent (chaining on Slurm); a local run sets it to false.
+    ``ended_jobs`` (see :func:`ended_jobs`) are Slurm tasks known to be over: a claim they own
+    is stale at once, so a node whose job Slurm killed is not "claimed" until its heartbeat ages.
     """
     forced = set(force)
     if force_descendants and forced:
@@ -246,7 +264,7 @@ def compute_frontier(
                 return IN_FLIGHT, "an attempt is submitted or running", -1, ()
             return UNAVAILABLE, "active: an attempt without a Slurm job (a local run) is running", -1, ()
         claim = claim_path(nodes_dir, node.id)
-        if claim.exists() and not is_stale(claim, stale_after):
+        if claim.exists() and not is_stale(claim, stale_after, ended_jobs):
             return UNAVAILABLE, "claimed: a live process holds the node's claim", -1, ()
         if node.status in st.FAILED and not (retry_failed or is_forced):
             again, why = retry(node.id, node.status) if retry else (False, "")

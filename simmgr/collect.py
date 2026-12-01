@@ -25,6 +25,11 @@ Memory: ``max_rss_gb`` (``max_rss_source = 'slurm'``) is recorded only for attem
 their Slurm task, since sacct reports one peak per task, not per node. Attempts that ended
 before sacct had the figure are completed by a later collect (:func:`backfill_memory`).
 
+A task that Slurm ended (any terminal state, including TIMEOUT and OUT_OF_MEMORY) cannot run its
+cleanup, so it leaves the ``claim/`` of the node it was building. Once the attempt is classified,
+collect removes that claim when its owner is this attempt's Slurm job and array task
+(:func:`simmgr.claims.release_if_owned_by`); a claim held by anything else is left alone.
+
 Afterwards every complete marker the registry does not know yet is recorded
 (:func:`simmgr.registry.record_artifact`), whatever process made it, and statuses are refreshed
 so that children of new successes become ready and descendants of failures become blocked.
@@ -40,7 +45,8 @@ from . import status as st
 from .artifacts import is_complete, read_marker
 from .config import configured_path, registry_path
 from .logging_utils import read_jsonl
-from .nodestore import artifact_dir
+from .claims import release_if_owned_by
+from .nodestore import artifact_dir, claim_path
 from .noderun import BLOCKED, BUILT, CLAIMED, FAILED, SKIPPED
 from .registry import connect, record_artifact, refresh_statuses, rows, transaction, update_metadata
 from .slurm import classify_slurm_state, sacct_attempt_info, stderr_class
@@ -136,6 +142,7 @@ def classify_attempt(
     if not state or not any(token in state for token in TERMINAL_SLURM):
         return (st.RUNNING if started else attempt["status"]), fields
     failure = classify_slurm_state(state)
+    fields["slurm_ended"] = True  # the task is over, so a claim it still holds is orphaned (see collect)
     for key in ("elapsed_seconds", "exit_code"):
         if slurm.get(key) is not None and key not in fields:
             fields[key] = slurm[key]
@@ -240,6 +247,12 @@ def collect(config: dict[str, Any], plan: str | None = None, probe: Probe | None
         refresh_statuses(conn, list(dict.fromkeys([a["node_id"] for a, _, _ in updates] + complete)))
         filled = backfill_memory(conn, probe)
         update_metadata(conn)
+    released = sum(
+        release_if_owned_by(claim_path(nodes_dir, a["node_id"]), a.get("slurm_job_id"), a.get("slurm_array_task_id"))
+        for a, _, fields in updates if fields.get("slurm_ended")
+    )
+    if released:
+        counts["claims_released"] = released  # claims left behind by tasks Slurm ended (timeout, OOM, node failure, ...)
     if complete:
         counts["artifacts_recorded"] = len(complete)  # includes artifacts of attempts that just succeeded
     if filled:

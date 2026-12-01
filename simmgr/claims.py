@@ -14,10 +14,13 @@ thread rewrites ``heartbeat`` every ``heartbeat_interval`` seconds.
 Staleness rule (a stale claim may be broken; nothing else may):
 
 1. the claim was made on *this* host and its process no longer exists: stale at once;
-2. otherwise the claim's ``heartbeat`` is older than ``stale_after`` seconds (default 900,
+2. the claim names a Slurm job (and array task) that is *known to have ended* (:func:`owned_by`,
+   used by ``collect`` and the frontier, which learn it from ``sacct``): stale at once, without
+   waiting for the heartbeat to age (a job Slurm killed cannot run its ``finally`` clause);
+3. otherwise the claim's ``heartbeat`` is older than ``stale_after`` seconds (default 900,
    thirty missed beats), measured against the *file system's* clock, not the local one, by
    stamping a probe file next to the claim, so clock skew between nodes does not matter;
-3. a claim without a readable ``owner.json`` is judged by rule 2 on the claim directory itself.
+4. a claim without a readable ``owner.json`` is judged by rule 2 on the claim directory itself.
 
 Breaking is serialized by a second atomic directory, ``claim.breaking/``: the breaker takes it,
 re-checks staleness, renames the stale claim away, makes its own claim and drops the lock.
@@ -40,7 +43,7 @@ import time
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Collection, Mapping
 
 from .atomic_io import atomic_write_json
 from .time_utils import utc_now
@@ -59,6 +62,7 @@ def owner_info() -> dict[str, Any]:
         "host": socket.gethostname(),
         "pid": os.getpid(),
         "slurm_job_id": os.environ.get("SLURM_JOB_ID"),
+        "slurm_array_job_id": os.environ.get("SLURM_ARRAY_JOB_ID"),
         "slurm_array_task_id": os.environ.get("SLURM_ARRAY_TASK_ID"),
         "started": utc_now(),
     }
@@ -150,12 +154,67 @@ def read_owner(path: str | Path) -> dict[str, Any] | None:
         return None
 
 
-def is_stale(path: str | Path, stale_after: float = DEFAULT_STALE_AFTER) -> bool:
-    """Apply the staleness rule to the claim at ``path`` (``False`` if there is no claim)."""
+def owned_by(owner: Mapping[str, Any] | None, job_id: Any, array_task_id: Any = None) -> bool:
+    """Whether ``owner`` (an ``owner.json`` record) is the Slurm task ``job_id`` / ``array_task_id``.
+
+    ``job_id`` is what the registry stores for an attempt: the id ``sbatch`` printed, which for an
+    array is the array's job id. A task knows it as ``SLURM_ARRAY_JOB_ID`` (and, for an array
+    task, ``SLURM_JOB_ID`` is that task's own id), so either may match; the array task index
+    must agree when both sides have one.
+    """
+    if not owner or job_id in (None, ""):
+        return False
+    ids = {str(owner[k]) for k in ("slurm_job_id", "slurm_array_job_id") if owner.get(k) not in (None, "")}
+    if str(job_id) not in ids:
+        return False
+    mine, theirs = owner.get("slurm_array_task_id"), array_task_id
+    return mine in (None, "") or theirs in (None, "") or str(mine) == str(theirs)
+
+
+def release_if_owned_by(path: str | Path, job_id: Any, array_task_id: Any = None) -> bool:
+    """Remove the claim at ``path`` if it belongs to the (ended) Slurm task; ``True`` if it did.
+
+    Done under the same ``claim.breaking`` lock as breaking a stale claim, and the owner is read
+    again under the lock, so a claim another process has taken in the meantime is left alone.
+    """
+    path = Path(path)
+    if not path.exists() or not owned_by(read_owner(path), job_id, array_task_id):
+        return False
+    lock = path.with_name(path.name + BREAKING_SUFFIX)
+    try:
+        lock.mkdir()
+    except FileExistsError:
+        return False  # somebody is breaking it right now
+    try:
+        if not owned_by(read_owner(path), job_id, array_task_id):
+            return False
+        gone = path.with_name(f"{path.name}.stale-{uuid.uuid4().hex}")
+        try:
+            os.rename(path, gone)
+        except OSError:
+            return False
+        shutil.rmtree(gone, ignore_errors=True)
+        return True
+    finally:
+        shutil.rmtree(lock, ignore_errors=True)
+
+
+def is_stale(
+    path: str | Path,
+    stale_after: float = DEFAULT_STALE_AFTER,
+    ended_jobs: Collection[tuple[str, str]] = (),
+) -> bool:
+    """Apply the staleness rule to the claim at ``path`` (``False`` if there is no claim).
+
+    ``ended_jobs`` holds ``(job_id, array_task_id)`` pairs of Slurm tasks known to have ended
+    (``""`` for no array task); a claim owned by one of them is stale.
+    """
     path = Path(path)
     if not path.exists():
         return False
     owner = read_owner(path)
+    if owner is not None and any(owned_by(owner, job, task) for job, task in ended_jobs):
+        return True
     if owner is not None and owner.get("host") == socket.gethostname() and not _pid_alive(owner.get("pid")):
         return True
     return _age(path, path / HEARTBEAT_FILE if owner is not None else path) > stale_after

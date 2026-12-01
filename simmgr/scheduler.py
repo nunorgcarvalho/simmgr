@@ -36,7 +36,7 @@ from . import status as st
 from .artifacts import is_complete
 from .atomic_io import atomic_write_json
 from .config import configured_path, registry_path, state_path
-from .frontier import PLANNED, UNAVAILABLE, Frontier, Graph, Selection, compute_frontier, load_graph, select
+from .frontier import PLANNED, UNAVAILABLE, Frontier, Graph, Selection, compute_frontier, ended_jobs, load_graph, select
 from .grouprun import run_group
 from .ids import attempt_id as make_attempt_id
 from .node_commands import exit_code
@@ -75,6 +75,7 @@ class PlanResult:
     plan_dir: Path | None = None
     groups: list[Group] = field(default_factory=list)
     arrays: list[Array] = field(default_factory=list)
+    retries: dict[str, str] = field(default_factory=dict)  # node id -> why its resources were raised ("retry after ...")
 
     @property
     def empty(self) -> bool:
@@ -111,6 +112,7 @@ def make_plan(
         frontier = compute_frontier(
             graph, targets, nodes_dir, chain=chain, force=force, force_descendants=force_descendants,
             retry_failed=retry_failed and not respect_attempt_cap, retry=decider(conn, graph, rules), stale_after=float(config.get("scheduler", {}).get("stale_after", 900)),
+            ended_jobs=ended_jobs(conn),
         )
         planned = frontier.planned
         if not planned:
@@ -158,7 +160,8 @@ def make_plan(
             (plan_id, str(plan_dir), utc_now(), st.PLAN_CREATED, selection.describe(),
              ",".join(sorted({p["resource_model_id"] for p in predictions})), json.dumps(flags, sort_keys=True)),
         )
-    return PlanResult(frontier, plan_id, plan_dir, groups, arrays)
+    retries = {p["node_id"]: p["prediction_reason"] for p in predictions if p["prediction_reason"].startswith("retry after")}
+    return PlanResult(frontier, plan_id, plan_dir, groups, arrays, retries)
 
 
 def _write_plan(

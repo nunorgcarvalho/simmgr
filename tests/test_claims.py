@@ -134,3 +134,30 @@ def test_concurrent_processes_claim_exactly_once(claim_path: Path) -> None:
 def test_concurrent_processes_break_a_stale_claim_exactly_once(claim_path: Path) -> None:
     _crashed_claim(claim_path, pid=_dead_pid())
     assert sum(run_together(_race, (str(claim_path), 0.5))) == 1
+
+
+def test_owned_by_matches_the_task_by_job_and_array_index() -> None:
+    from simmgr.claims import owned_by
+
+    owner = {"slurm_job_id": "20", "slurm_array_job_id": "10", "slurm_array_task_id": "3"}
+    assert owned_by(owner, "20", "3") and owned_by(owner, 10, 3) and owned_by(owner, "10", None)
+    assert not owned_by(owner, "10", "4") and not owned_by(owner, "11", "3")
+    assert not owned_by({"slurm_job_id": None}, "10", "3") and not owned_by(None, "10") and not owned_by(owner, None)
+
+
+def test_release_if_owned_by_removes_only_that_tasks_claim(claim_path: Path) -> None:
+    from simmgr.claims import release_if_owned_by
+
+    held = try_claim(claim_path, owner={**owner_info(), "slurm_job_id": "55", "slurm_array_task_id": "2"})
+    assert not release_if_owned_by(claim_path, "55", "3") and not release_if_owned_by(claim_path, "56", "2")
+    assert claim_path.exists()
+    assert release_if_owned_by(claim_path, "55", "2") and not claim_path.exists()
+    assert not held.still_held() and not [p for p in claim_path.parent.iterdir()]
+    assert not release_if_owned_by(claim_path, "55", "2")  # nothing to release
+
+
+def test_a_claim_of_an_ended_job_is_stale_at_once(claim_path: Path) -> None:
+    held = try_claim(claim_path, owner={**owner_info(), "host": "elsewhere", "slurm_job_id": "55", "slurm_array_task_id": "2"})
+    assert not is_stale(claim_path) and not is_stale(claim_path, ended_jobs={("54", "2")})
+    assert is_stale(claim_path, ended_jobs={("55", "2")})
+    held.release()
