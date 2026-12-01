@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__
-from .canonicalize import parse_params_json
+from .canonical import parse_params_json
 from .config import DEFAULT_GLOBAL_CONFIG, configured_path, load_project_config, registry_path
 from .ids import deterministic_seed
 from .logging_utils import append_jsonl

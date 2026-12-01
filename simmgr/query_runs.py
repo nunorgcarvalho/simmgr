@@ -6,7 +6,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from .canonicalize import parse_params_json
+from .canonical import parse_params_json
 from .config import load_project_config, registry_path
 from .registry import connect, rows
 from .tsv import write_tsv

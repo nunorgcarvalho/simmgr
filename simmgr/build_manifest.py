@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__
-from .canonicalize import canonical_json
+from .canonical import canonical_json
 from .config import configured_path, load_project_config, project_path, state_path
 from .ids import param_set_id as make_param_set_id, run_id as make_run_id
 from .mini_yaml import load_yaml

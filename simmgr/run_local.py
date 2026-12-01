@@ -49,7 +49,7 @@ from typing import Any
 import yaml
 
 from . import population_store as ps
-from .canonicalize import canonical_json
+from .canonical import canonical_json
 from .config import configured_path, load_project_config
 from .generation_manifest import (
     build_generation_manifest,

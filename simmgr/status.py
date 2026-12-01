@@ -1,0 +1,116 @@
+"""The one status vocabulary.
+
+Every status string anywhere in simmgr (registry columns, plan files, selection
+expressions, the dashboard's counters, the classifier's output) is defined here and
+nowhere else.
+
+Attempt statuses
+    One attempt is one submission of one node to Slurm (or one local execution).
+
+    ``submitted``                        the job exists, nothing observed yet
+    ``running``                          the node started
+    ``succeeded``                        the node finished and its artifact is complete
+    ``failed_oom``                       killed for memory
+    ``failed_timeout``                   killed at the time limit
+    ``failed_node``                      lost to a node failure or preemption
+    ``failed_simulator_error``           the tool raised or exited non-zero
+    ``failed_validation``                the tool finished but its artifact did not validate
+    ``failed_unknown``                   failed and the logs do not say why
+    ``not_started_due_to_group_failure`` an earlier member of the same group took the job down
+    ``submission_failed``                ``sbatch`` itself failed
+
+Node statuses
+    A node's status is derived (never typed) from its attempts and its parents:
+
+    ``succeeded``    some attempt succeeded
+    the latest attempt's status, if there is an attempt and none succeeded
+    ``blocked``      no attempt yet and a parent has failed or is itself blocked
+    ``waiting``      no attempt yet and a parent has not succeeded yet
+    ``ready``        no attempt yet and every parent has succeeded (a node without
+                     parents is always ready)
+
+Selection groups (names usable wherever a status is requested)
+    ``any``            everything
+    ``not_succeeded``  every status except ``succeeded``
+    ``pending``        no attempt exists: ``waiting``, ``ready`` or ``blocked``
+    ``active``         ``submitted`` or ``running``
+    ``failed``         every ``failed_*`` status, ``not_started_due_to_group_failure``
+                       and ``submission_failed``
+"""
+
+from __future__ import annotations
+
+from typing import Iterable, Mapping
+
+SUBMITTED = "submitted"
+RUNNING = "running"
+SUCCEEDED = "succeeded"
+FAILED_OOM = "failed_oom"
+FAILED_TIMEOUT = "failed_timeout"
+FAILED_NODE = "failed_node"
+FAILED_SIMULATOR_ERROR = "failed_simulator_error"
+FAILED_VALIDATION = "failed_validation"
+FAILED_UNKNOWN = "failed_unknown"
+NOT_STARTED = "not_started_due_to_group_failure"
+SUBMISSION_FAILED = "submission_failed"
+
+WAITING = "waiting"
+READY = "ready"
+BLOCKED = "blocked"
+
+ACTIVE = frozenset({SUBMITTED, RUNNING})
+FAILED = frozenset(
+    {
+        FAILED_OOM,
+        FAILED_TIMEOUT,
+        FAILED_NODE,
+        FAILED_SIMULATOR_ERROR,
+        FAILED_VALIDATION,
+        FAILED_UNKNOWN,
+        NOT_STARTED,
+        SUBMISSION_FAILED,
+    }
+)
+UNATTEMPTED = frozenset({WAITING, READY, BLOCKED})
+
+ATTEMPT_STATUSES = frozenset({SUCCEEDED}) | ACTIVE | FAILED
+NODE_STATUSES = ATTEMPT_STATUSES | UNATTEMPTED
+
+ANY = "any"
+NOT_SUCCEEDED = "not_succeeded"
+PENDING = "pending"
+GROUPS: Mapping[str, frozenset[str]] = {
+    ANY: NODE_STATUSES,
+    NOT_SUCCEEDED: NODE_STATUSES - {SUCCEEDED},
+    PENDING: UNATTEMPTED,
+    "active": ACTIVE,
+    "failed": FAILED,
+}
+
+
+def is_status(value: str) -> bool:
+    return value in NODE_STATUSES
+
+
+def matches(actual: str, requested: str) -> bool:
+    """Whether a status satisfies a requested status or selection group."""
+    if requested in GROUPS:
+        return actual in GROUPS[requested]
+    if requested not in NODE_STATUSES:
+        raise ValueError(f"unknown status or status group: {requested!r}")
+    return actual == requested
+
+
+def derive_node_status(attempt_statuses: Iterable[str], parent_statuses: Iterable[str]) -> str:
+    """The status of a node from its attempts (oldest first) and its parents' statuses."""
+    attempts = list(attempt_statuses)
+    if SUCCEEDED in attempts:
+        return SUCCEEDED
+    if attempts:
+        return attempts[-1]
+    parents = list(parent_statuses)
+    if any(p in FAILED or p == BLOCKED for p in parents):
+        return BLOCKED
+    if all(p == SUCCEEDED for p in parents):
+        return READY
+    return WAITING

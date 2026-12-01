@@ -9,7 +9,7 @@ import numpy as np
 from scipy.optimize import minimize
 from scipy.special import log_ndtr
 
-from .canonicalize import parse_params_json
+from .canonical import parse_params_json
 from .config import configured_path, load_project_config, project_path, registry_path, state_path
 from .mini_yaml import load_yaml
 from .registry import connect, rows

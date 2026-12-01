@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from simmgr.canonicalize import canonical_json
+from simmgr.canonical import canonical_json
 from simmgr.ids import (
     parse_trait_run_id,
     population_id,

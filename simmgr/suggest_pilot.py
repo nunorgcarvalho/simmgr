@@ -7,7 +7,7 @@ from typing import Any
 
 import numpy as np
 
-from .canonicalize import parse_params_json
+from .canonical import parse_params_json
 from .config import configured_path, load_project_config, project_path, registry_path
 from .mini_yaml import load_yaml
 from .registry import connect, rows

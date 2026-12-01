@@ -7,7 +7,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, Callable
 
-from .canonicalize import parse_params_json
+from .canonical import parse_params_json
 from .config import configured_path, load_project_config, registry_path
 from .logging_utils import append_jsonl, read_jsonl
 from .registry import connect, rows
