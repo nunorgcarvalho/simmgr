@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://simmgr.invalid/dash/schemas/plan_array.schema.json",
+  "allOf": [
+    {
+      "$ref": "common.schema.json#/$defs/freshness"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "plan_id": {
+          "type": "string"
+        },
+        "array_id": {
+          "type": "string"
+        },
+        "slurm_job_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "index": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "group_id": {
+                "type": "string"
+              },
+              "state": {
+                "$ref": "common.schema.json#/$defs/state"
+              },
+              "slurm_state": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "live": {
+                "type": "boolean"
+              },
+              "attempts": {
+                "type": "array",
+                "items": {
+                  "$ref": "common.schema.json#/$defs/attempt_row"
+                },
+                "description": "The group's node attempts, in the order the group runs them."
+              }
+            },
+            "required": [
+              "attempts",
+              "group_id",
+              "index",
+              "live",
+              "slurm_state",
+              "state"
+            ]
+          }
+        }
+      },
+      "required": [
+        "array_id",
+        "groups",
+        "plan_id",
+        "slurm_job_id"
+      ],
+      "title": "GET /api/p/{pid}/plan/{id}/array/{array}: one array opened to its groups and their node attempts (4.3)"
+    }
+  ]
+}

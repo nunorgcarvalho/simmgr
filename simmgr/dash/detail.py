@@ -1,5 +1,5 @@
 """View models of the panels and of the plans: study (3.4), node (3.5), attempt and log (3.6),
-plans and one plan as lanes by wave (4.3), and a drawable graph of a selection (4.4).
+plans and one plan as lanes by wave, an array opened to its groups (4.3), and a drawable graph of a selection (4.4).
 
 Each function returns the body of one response (without the freshness fields, which the server
 adds). Nothing here writes; files are read through :mod:`simmgr.dash.files`.
@@ -374,6 +374,17 @@ def plans(view: "View") -> dict[str, Any]:
     return {"plans": [_plan_row(view, p) for p in sorted(view.facts.plans, reverse=True)]}
 
 
+def _slurm_state(slurm: "SlurmWatch | None", queue: dict[Any, Any], job: Any, index: int) -> str | None:
+    """Slurm's state of one array task: the queue first, then sacct for a task that left it."""
+    if not job:
+        return None
+    if (str(job), str(index)) in queue:
+        return queue[(str(job), str(index))]["state"]
+    if slurm is not None and str(job) in slurm.sacct:
+        return (slurm.sacct[str(job)].get(str(index)) or {}).get("slurm_state")
+    return None
+
+
 def plan(project: "Project", view: "View", plan_id: str, slurm: "SlurmWatch | None" = None) -> dict[str, Any]:
     facts = view.facts
     if plan_id not in facts.plans:
@@ -403,11 +414,7 @@ def plan(project: "Project", view: "View", plan_id: str, slurm: "SlurmWatch | No
             states = {state_of(m["status"]) for m in members}
             state = next((s for s in TASK_PRECEDENCE if s in states), "pending")
             index = int(row.get("array_task_index") or 0)
-            slurm_state = None
-            if job and (str(job), str(index)) in queue:
-                slurm_state = queue[(str(job), str(index))]["state"]
-            elif slurm is not None and job and str(job) in slurm.sacct:
-                slurm_state = (slurm.sacct[str(job)].get(str(index)) or {}).get("slurm_state")
+            slurm_state = _slurm_state(slurm, queue, job, index)
             tasks.append({"index": index, "group_id": row.get("group_id") or "", "state": state,
                           "slurm_state": slurm_state, "nodes": len(members), "live": any(m["_live"] for m in members)})
         elapsed = [m["elapsed_seconds"] for m in all_attempts if m["elapsed_seconds"] is not None]
@@ -440,6 +447,42 @@ def plan(project: "Project", view: "View", plan_id: str, slurm: "SlurmWatch | No
     return {"plan": _plan_row(view, plan_id),
             "waves": [{"wave": w, "arrays": arrays} for w, arrays in sorted(waves.items())],
             "skipped": skipped, "sbatch_commands": sbatch}
+
+
+def plan_array(project: "Project", view: "View", plan_id: str, array_id: str,
+               slurm: "SlurmWatch | None" = None) -> dict[str, Any]:
+    """One array of a plan opened to its groups (array tasks) and each group's node attempts (4.3)."""
+    facts = view.facts
+    if plan_id not in facts.plans:
+        raise NotFound(f"no plan {plan_id!r} in project {project.id}")
+    p = facts.plans[plan_id]
+    directory = Path(p["dir"]) if p.get("dir") else None
+    spec = next((s for s in (p.get("json") or {}).get("arrays") or [] if s.get("array_id") == array_id), None)
+    rows = sorted((r for r in (_tsv(directory / "arrays.tsv") if directory else []) if r.get("array_id") == array_id),
+                  key=lambda r: int(r.get("array_task_index") or 0))
+    if spec is None and not rows:
+        raise NotFound(f"no array {array_id!r} in plan {plan_id!r} of project {project.id}")
+    submission = {r.get("array_id"): r for r in (_tsv(directory / "submission.tsv") if directory else [])}
+    job = (submission.get(array_id) or {}).get("slurm_job_id") or next(
+        (r.get("slurm_job_id") for r in rows if r.get("slurm_job_id")), None)
+    queue = {(j["array_job_id"], j["array_task"]): j for j in (slurm.jobs or [])} if slurm is not None else {}
+    order = _group_order(project, view, plan_id)
+    by_group: dict[str, list[dict[str, Any]]] = {}
+    for a in facts.attempts.values():
+        if a["plan_id"] == plan_id and a["array_id"] == array_id:
+            by_group.setdefault(a["group_id"] or "", []).append(view.attempt(a["attempt_id"]))
+    groups = []
+    for row in rows:
+        members = sorted(by_group.get(row.get("group_id") or "", []),
+                         key=lambda m: (order.get(m["attempt_id"]) is None, order.get(m["attempt_id"]) or 0, m["attempt_id"]))
+        states = {state_of(m["status"]) for m in members}
+        index = int(row.get("array_task_index") or 0)
+        groups.append({"index": index, "group_id": row.get("group_id") or "",
+                       "state": next((s for s in TASK_PRECEDENCE if s in states), "pending"),
+                       "slurm_state": _slurm_state(slurm, queue, job, index),
+                       "live": any(m["_live"] for m in members),
+                       "attempts": [view.attempt_row(m["attempt_id"]) for m in members]})
+    return {"plan_id": plan_id, "array_id": array_id, "slurm_job_id": str(job) if job else None, "groups": groups}
 
 
 # --- graph --------------------------------------------------------------------------------------------------
