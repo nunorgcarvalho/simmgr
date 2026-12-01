@@ -152,3 +152,38 @@ def test_load_sidecars_collects_problems_and_keeps_going(tmp_path: Path) -> None
     loaded = sc.load_sidecars(sc.default_entry(root))
     assert loaded.card is None and len(loaded.labels) == 1 and loaded.panels == []
     assert len(loaded.problems) == 2
+
+
+def test_the_examples_of_the_design_document_validate() -> None:
+    """Section 8 of docs/dashboard_design.md (with the elisions filled in)."""
+    assert sc.validation_errors(yaml.safe_load("""
+projects:
+  - id: psgw_pilot
+    root: /scratch/project
+    config: /x/light.yaml
+    card: /x/card.yaml
+    labels: [/x/labels.jsonl]
+    panels: [/x/verification.json]
+"""), sc.PROJECTS_SCHEMA) == []
+    assert sc.validation_errors(yaml.safe_load("""
+schema: simmgr.project_card/1
+title: psgw pilot
+description: One population replicate of every scenario, to size the full run.
+tasks: [task-20261201-121001]
+links:
+  - {label: Verification report, href: /report}
+hierarchies:
+  - {name: By purpose, by: [label.scenario, label.sweep, replicate.population, kind]}
+default_hierarchy: By purpose
+link_templates:
+  label.scenario: "/report/index.html#scenario-{value}"
+"""), sc.CARD_SCHEMA) == []
+    assert sc.validation_errors(json.loads(label_line({"spec_digest": "9be55012"}, {"scenario": "am_from_rm", "replicate": 0, "sweep": None})), sc.LABELS_SCHEMA) == []
+    assert sc.validation_errors({
+        "schema": "simmgr.panel/1", "title": "Verification", "updated_at": "2026-12-01T00:00:00",
+        "source": "popstatgensim check judge, plan 5368eb47",
+        "tiles": [{"label": "claims confirmed", "value": 63, "status": "done"}],
+        "tables": [{"title": "By scenario", "columns": ["scenario", "holds", "inconclusive"],
+                    "rows": [[{"text": "rm", "href": "/r"}, 41, 12], [{"text": "am", "status": "attention"}, 3, 0]]}],
+        "links": [{"label": "Full report", "href": "/report"}],
+    }, sc.PANEL_SCHEMA) == []
