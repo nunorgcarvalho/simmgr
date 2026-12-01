@@ -171,6 +171,12 @@ def owned_by(owner: Mapping[str, Any] | None, job_id: Any, array_task_id: Any = 
     return mine in (None, "") or theirs in (None, "") or str(mine) == str(theirs)
 
 
+def is_owned_by(path: str | Path, job_id: Any, array_task_id: Any = None) -> bool:
+    """Whether :func:`release_if_owned_by` would remove the claim at ``path`` (reads, changes nothing)."""
+    path = Path(path)
+    return path.exists() and owned_by(read_owner(path), job_id, array_task_id)
+
+
 def release_if_owned_by(path: str | Path, job_id: Any, array_task_id: Any = None) -> bool:
     """Remove the claim at ``path`` if it belongs to the (ended) Slurm task; ``True`` if it did.
 

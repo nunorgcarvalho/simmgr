@@ -42,6 +42,9 @@ so that children of new successes become ready and descendants of failures becom
 
 from __future__ import annotations
 
+import contextlib
+import sqlite3
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Mapping
@@ -50,10 +53,10 @@ from . import status as st
 from .artifacts import check_artifact, is_complete, read_marker
 from .config import configured_path, registry_path
 from .logging_utils import read_jsonl
-from .claims import release_if_owned_by
+from .claims import is_owned_by, release_if_owned_by
 from .nodestore import artifact_dir, claim_path
 from .noderun import BLOCKED, BUILT, CLAIMED, FAILED, SKIPPED
-from .registry import connect, record_artifact, refresh_statuses, rows, transaction, update_metadata
+from .registry import connect, connect_readonly, record_artifact, refresh_statuses, rows, transaction, update_metadata
 from .slurm import (SacctCache, accounting_interval, classify_slurm_state, find_job_by_name, sacct_attempt_info,
                     sacct_memory_trusted, stderr_class)
 from .time_utils import utc_now
@@ -301,6 +304,76 @@ def recheck_recorded_parents(nodes_dir: Path, conn) -> list[tuple[str, str]]:
     return bad
 
 
+@dataclass
+class _Gathered:
+    """What one look at the evidence concluded; nothing in it has been written."""
+
+    updates: list[tuple[dict[str, Any], str, dict[str, Any]]]
+    bad_parents: list[tuple[str, str]]
+    complete: list[str]
+
+
+def _gather(config: dict[str, Any], plan: str | None, probe: Probe, find_job: Callable[[str], tuple[str | None, bool]],
+            interval: float, opener: Callable[[Any], Any]) -> _Gathered:
+    """Read the registry (through ``opener``), the logs and Slurm, and decide every update.
+
+    Shared by :func:`collect` and :func:`dry_run_collect`, so both reach the same conclusions
+    from the same evidence. Every Slurm call happens here, before any write transaction.
+    """
+    nodes_dir = configured_path(config, "nodes_dir")
+    clauses = [f"status IN ({','.join('?' for _ in st.ACTIVE)})"]
+    params: list[Any] = sorted(st.ACTIVE)
+    if plan:
+        clauses.append("plan_id = ?")
+        params.append(plan)
+    with opener(registry_path(config)) as conn:
+        active = rows(conn, "SELECT * FROM attempts WHERE " + " AND ".join(clauses) + " ORDER BY attempt_id", params)
+        bad_parents = recheck_recorded_parents(nodes_dir, conn)
+        unknown = [r["id"] for r in rows(conn, "SELECT id FROM nodes WHERE artifact_path IS NULL ORDER BY id")]
+        sizes = group_sizes(conn)
+    log_cache: dict[str, dict[str, Any]] = {}
+    submitting = [a for a in active if a["status"] == st.SUBMITTING and not a.get("slurm_job_id")]
+    updates = reconcile_submitting(config, submitting, find_job)
+    updates += [(a, *classify_attempt(a, nodes_dir, log_cache, probe, config=config, group_sizes=sizes, interval=interval))
+                for a in active if a["status"] != st.SUBMITTING or a.get("slurm_job_id")]
+    # unknown artifacts, plus the ones just rebuilt (a forced rebuild replaces the recorded summary)
+    rebuilt = [a["node_id"] for a, status, _ in updates if status == st.SUCCEEDED]
+    complete = [n for n in dict.fromkeys(unknown + rebuilt) if is_complete(nodes_dir, n, "size")]
+    return _Gathered(updates, bad_parents, complete)
+
+
+def _apply_updates(conn, gathered: _Gathered, nodes_dir: Path) -> dict[str, int]:
+    """Write the updates of :func:`_gather` (inside the caller's transaction); status counts of the attempts."""
+    counts: dict[str, int] = {}
+    now = utc_now()
+    for attempt, status, fields in gathered.updates:
+        counts[status] = counts.get(status, 0) + 1
+        conn.execute(
+            """
+            UPDATE attempts SET status = ?, started_at = COALESCE(?, started_at), ended_at = COALESCE(?, ended_at),
+              elapsed_seconds = COALESCE(?, elapsed_seconds), exit_code = COALESCE(?, exit_code),
+              exit_reason = COALESCE(?, exit_reason), max_rss_gb = COALESCE(?, max_rss_gb),
+              max_rss_source = COALESCE(?, max_rss_source), slurm_job_id = COALESCE(?, slurm_job_id), updated_at = ?
+            WHERE attempt_id = ?
+            """,
+            (status, fields.get("started_at"), fields.get("ended_at"), fields.get("elapsed_seconds"),
+             fields.get("exit_code"), fields.get("exit_reason"), fields.get("max_rss_gb"),
+             fields.get("max_rss_source"), fields.get("slurm_job_id"), now, attempt["attempt_id"]),
+        )
+    for node_id, reason in gathered.bad_parents:
+        record_artifact(conn, node_id, None, None)
+        conn.execute(
+            "UPDATE attempts SET status = ?, exit_reason = ?, updated_at = ? WHERE node_id = ? AND status = ?",
+            (st.FAILED_VALIDATION, f"recorded artifact failed re-check: {reason}", now, node_id, st.SUCCEEDED),
+        )
+    for node_id in gathered.complete:
+        record_artifact(conn, node_id, str(artifact_dir(nodes_dir, node_id)), read_marker(nodes_dir, node_id).get("summary"))
+    touched = [a["node_id"] for a, _, _ in gathered.updates] + gathered.complete + [n for n, _ in gathered.bad_parents]
+    refresh_statuses(conn, list(dict.fromkeys(touched)))
+    update_metadata(conn)
+    return counts
+
+
 def collect(
     config: dict[str, Any],
     plan: str | None = None,
@@ -316,75 +389,132 @@ def collect(
     and recorded parents whose artifacts no longer verify are un-recorded and their successful
     attempts marked ``failed_validation`` (:func:`recheck_recorded_parents`), so children stop
     being planned against them.
+
+    :func:`dry_run_collect` reaches the same conclusions without writing anything.
     """
     probe = probe or SacctCache()
     find_job = find_job or find_job_by_name
     interval = accounting_interval() if interval is None else interval
     nodes_dir = configured_path(config, "nodes_dir")
-    clauses = [f"status IN ({','.join('?' for _ in st.ACTIVE)})"]
-    params: list[Any] = sorted(st.ACTIVE)
-    if plan:
-        clauses.append("plan_id = ?")
-        params.append(plan)
-    with connect(registry_path(config)) as conn:
-        active = rows(conn, "SELECT * FROM attempts WHERE " + " AND ".join(clauses) + " ORDER BY attempt_id", params)
-        bad_parents = recheck_recorded_parents(nodes_dir, conn)
-        unknown = [r["id"] for r in rows(conn, "SELECT id FROM nodes WHERE artifact_path IS NULL ORDER BY id")]
-        sizes = group_sizes(conn)
-    log_cache: dict[str, dict[str, Any]] = {}
-    submitting = [a for a in active if a["status"] == st.SUBMITTING and not a.get("slurm_job_id")]
-    updates = reconcile_submitting(config, submitting, find_job)
-    updates += [(a, *classify_attempt(a, nodes_dir, log_cache, probe, config=config, group_sizes=sizes, interval=interval))
-                for a in active if a["status"] != st.SUBMITTING or a.get("slurm_job_id")]
-    # unknown artifacts, plus the ones just rebuilt (a forced rebuild replaces the recorded summary)
-    rebuilt = [a["node_id"] for a, status, _ in updates if status == st.SUCCEEDED]
-    complete = [n for n in dict.fromkeys(unknown + rebuilt) if is_complete(nodes_dir, n, "size")]
-    counts: dict[str, int] = {}
+    gathered = _gather(config, plan, probe, find_job, interval, connect)
     with connect(registry_path(config)) as conn, transaction(conn):
-        now = utc_now()
-        for attempt, status, fields in updates:
-            counts[status] = counts.get(status, 0) + 1
-            conn.execute(
-                """
-                UPDATE attempts SET status = ?, started_at = COALESCE(?, started_at), ended_at = COALESCE(?, ended_at),
-                  elapsed_seconds = COALESCE(?, elapsed_seconds), exit_code = COALESCE(?, exit_code),
-                  exit_reason = COALESCE(?, exit_reason), max_rss_gb = COALESCE(?, max_rss_gb),
-                  max_rss_source = COALESCE(?, max_rss_source), slurm_job_id = COALESCE(?, slurm_job_id), updated_at = ?
-                WHERE attempt_id = ?
-                """,
-                (status, fields.get("started_at"), fields.get("ended_at"), fields.get("elapsed_seconds"),
-                 fields.get("exit_code"), fields.get("exit_reason"), fields.get("max_rss_gb"),
-                 fields.get("max_rss_source"), fields.get("slurm_job_id"), now, attempt["attempt_id"]),
-            )
-        for node_id, reason in bad_parents:
-            record_artifact(conn, node_id, None, None)
-            conn.execute(
-                "UPDATE attempts SET status = ?, exit_reason = ?, updated_at = ? WHERE node_id = ? AND status = ?",
-                (st.FAILED_VALIDATION, f"recorded artifact failed re-check: {reason}", now, node_id, st.SUCCEEDED),
-            )
-        for node_id in complete:
-            record_artifact(conn, node_id, str(artifact_dir(nodes_dir, node_id)), read_marker(nodes_dir, node_id).get("summary"))
-        refresh_statuses(conn, list(dict.fromkeys([a["node_id"] for a, _, _ in updates] + complete + [n for n, _ in bad_parents])))
-        update_metadata(conn)
+        counts = _apply_updates(conn, gathered, nodes_dir)
     with connect(registry_path(config)) as conn:
         planned_backfill = plan_backfill(conn, probe, interval=interval)  # the sacct calls happen here, outside any write transaction
     with connect(registry_path(config)) as conn, transaction(conn):
         filled = apply_backfill(conn, planned_backfill)
     released = sum(
         release_if_owned_by(claim_path(nodes_dir, a["node_id"]), a.get("slurm_job_id"), a.get("slurm_array_task_id"))
-        for a, _, fields in updates if fields.get("slurm_ended")
+        for a, _, fields in gathered.updates if fields.get("slurm_ended")
     )
-    if released:
-        counts["claims_released"] = released  # claims left behind by tasks Slurm ended (timeout, OOM, node failure, ...)
-    if bad_parents:
-        counts["artifacts_unrecorded"] = len(bad_parents)  # recorded artifacts that no longer verify; the nodes are failed_validation
-    if complete:
-        counts["artifacts_recorded"] = len(complete)  # includes artifacts of attempts that just succeeded
-    if filled:
-        counts["memory_backfilled"] = filled
-    for plan_id in sorted({plan} - {None} | {a["plan_id"] for a, _, _ in updates if a.get("plan_id")}):
+    _add_extra_counts(counts, released, gathered, filled)
+    for plan_id in sorted({plan} - {None} | {a["plan_id"] for a, _, _ in gathered.updates if a.get("plan_id")}):
         write_resource_assessment(config, plan_id)
     return counts
+
+
+@dataclass(frozen=True)
+class CollectDryRun:
+    """What :func:`collect` would change in the registry, from the same evidence, with nothing written.
+
+    ``attempts`` maps an attempt id to ``{column: (before, after)}`` for each column that would
+    change, and ``nodes`` does the same for node rows (``status``, ``attempt_count``,
+    ``best_attempt_id``, ``artifact_path``, ``summary_json``). ``updated_at`` columns are left
+    out: they only record when. Node statuses include the effect on descendants (a failed parent
+    blocks its children), exactly as a real collect refreshes them.
+
+    ``claims_to_release`` lists the nodes whose ``claim/`` directory collect would remove,
+    ``plans_to_assess`` the plans whose ``resource_assessment.tsv`` it would rewrite, and
+    ``counts`` is what :func:`collect` would return.
+    """
+
+    attempts: dict[str, dict[str, tuple[Any, Any]]] = field(default_factory=dict)
+    nodes: dict[str, dict[str, tuple[Any, Any]]] = field(default_factory=dict)
+    claims_to_release: list[str] = field(default_factory=list)
+    plans_to_assess: list[str] = field(default_factory=list)
+    counts: dict[str, int] = field(default_factory=dict)
+
+    def attempt_status(self, attempt_id: str) -> str | None:
+        """The status ``attempt_id`` would have afterwards, or ``None`` when it would not change."""
+        change = self.attempts.get(attempt_id, {}).get("status")
+        return change[1] if change else None
+
+    def node_status(self, node_id: str) -> str | None:
+        """The status ``node_id`` would have afterwards, or ``None`` when it would not change."""
+        change = self.nodes.get(node_id, {}).get("status")
+        return change[1] if change else None
+
+
+_COMPARED_ATTEMPT_COLUMNS_EXCLUDED = ("updated_at",)
+_COMPARED_NODE_COLUMNS_EXCLUDED = ("updated_at",)
+
+
+def dry_run_collect(
+    config: dict[str, Any],
+    plan: str | None = None,
+    probe: Probe | None = None,
+    find_job: Callable[[str], tuple[str | None, bool]] | None = None,
+    interval: float | None = None,
+) -> CollectDryRun:
+    """What :func:`collect` would do now, without doing it (the arguments are those of ``collect``).
+
+    The registry is opened read-only. The conclusions come from the code ``collect`` runs: the
+    evidence is gathered by the same function, and the updates are applied by the same function to
+    an in-memory copy of the registry, which is then compared with the original. The dashboard
+    uses this to show states that are true but not yet collected, so it cannot disagree with the
+    registry about what the evidence means. Slurm is asked through ``probe`` and ``find_job``
+    (read-only queries; pass the dashboard's cached ones); no file is written, no claim removed,
+    no directory created.
+    """
+    probe = probe or SacctCache()
+    find_job = find_job or find_job_by_name
+    interval = accounting_interval() if interval is None else interval
+    nodes_dir = configured_path(config, "nodes_dir")
+    gathered = _gather(config, plan, probe, find_job, interval, connect_readonly)
+    mem = sqlite3.connect(":memory:")
+    mem.row_factory = sqlite3.Row
+    try:
+        with contextlib.closing(connect_readonly(registry_path(config))) as source:
+            source.backup(mem)
+        mem.execute("PRAGMA foreign_keys = ON")
+        mem.execute("CREATE TEMP TABLE attempts_before AS SELECT * FROM attempts")
+        mem.execute("CREATE TEMP TABLE nodes_before AS SELECT * FROM nodes")
+        mem.execute("BEGIN")
+        counts = _apply_updates(mem, gathered, nodes_dir)
+        planned_backfill = plan_backfill(mem, probe, interval=interval)
+        filled = apply_backfill(mem, planned_backfill)
+        mem.commit()
+        released = [a["node_id"] for a, _, fields in gathered.updates
+                    if fields.get("slurm_ended") and is_owned_by(claim_path(nodes_dir, a["node_id"]), a.get("slurm_job_id"), a.get("slurm_array_task_id"))]
+        _add_extra_counts(counts, len(released), gathered, filled)
+        attempts = _changed(mem, "attempts", "attempt_id", _COMPARED_ATTEMPT_COLUMNS_EXCLUDED)
+        nodes = _changed(mem, "nodes", "id", _COMPARED_NODE_COLUMNS_EXCLUDED)
+    finally:
+        mem.close()
+    plans = sorted({plan} - {None} | {a["plan_id"] for a, _, _ in gathered.updates if a.get("plan_id")})
+    return CollectDryRun(attempts, nodes, released, plans, counts)
+
+
+def _changed(conn, table: str, key: str, excluded: tuple[str, ...]) -> dict[str, dict[str, tuple[Any, Any]]]:
+    """Rows of ``table`` that differ from their ``<table>_before`` copy: ``{key: {column: (before, after)}}``."""
+    columns = [r["name"] for r in conn.execute(f"PRAGMA table_info({table})") if r["name"] not in excluded and r["name"] != key]
+    differs = " OR ".join(f"a.{c} IS NOT b.{c}" for c in columns)
+    select = ", ".join([f"a.{key} AS k"] + [f"a.{c} AS a_{c}, b.{c} AS b_{c}" for c in columns])
+    out: dict[str, dict[str, tuple[Any, Any]]] = {}
+    for r in conn.execute(f"SELECT {select} FROM {table} a JOIN {table}_before b ON a.{key} = b.{key} WHERE {differs}"):
+        out[r["k"]] = {c: (r[f"b_{c}"], r[f"a_{c}"]) for c in columns if r[f"a_{c}"] != r[f"b_{c}"]}
+    return out
+
+
+def _add_extra_counts(counts: dict[str, int], released: int, gathered: _Gathered, filled: int) -> None:
+    if released:
+        counts["claims_released"] = released  # claims left behind by tasks Slurm ended (timeout, OOM, node failure, ...)
+    if gathered.bad_parents:
+        counts["artifacts_unrecorded"] = len(gathered.bad_parents)  # recorded artifacts that no longer verify; the nodes are failed_validation
+    if gathered.complete:
+        counts["artifacts_recorded"] = len(gathered.complete)  # includes artifacts of attempts that just succeeded
+    if filled:
+        counts["memory_backfilled"] = filled
 
 
 ASSESSMENT_COLUMNS = [
