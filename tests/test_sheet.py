@@ -362,7 +362,7 @@ def test_load_sheet_from_yaml_and_json(tmp_path: Path) -> None:
 
 def test_cli_expand_sheet(tmp_path: Path, capsys) -> None:
     from simmgr.init_project import init_project
-    from simmgr.mini_yaml import load_yaml
+    from simmgr.yamlio import load_yaml
 
     root = init_project(tmp_path / "proj")
     sheet_file = tmp_path / "s.yaml"

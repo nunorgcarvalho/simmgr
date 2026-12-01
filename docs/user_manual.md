@@ -446,11 +446,4 @@ Future enhancement idea: run each attempt inside an explicit Slurm step and coll
 
 ## 17. Demo Project
 
-The repo includes:
-
-```text
-demos/popstat_demo_simulator.py
-demos/popstat_demo_project/
-```
-
-The demo simulator uses `popstatgensim` and follows the same simulator interface. The demo project is intentionally small; it is good for exercising the workflow, not for proving resource extrapolation at high population sizes.
+The repository includes `demos/twostage_simulator.py` and `demos/twostage_demo/`, a small project for `simmgr run-local`, the two-stage generation runner that the h2est simulation bridge still uses. The demo is for exercising the workflow, not for proving resource extrapolation.

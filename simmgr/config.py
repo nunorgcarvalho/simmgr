@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-from .mini_yaml import load_yaml
+from .yamlio import load_yaml
 
 
 DEFAULT_GLOBAL_CONFIG: dict[str, Any] = {

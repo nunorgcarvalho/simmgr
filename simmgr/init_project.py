@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from .config import load_global_config, make_default_project_config
-from .mini_yaml import write_yaml
+from .yamlio import write_yaml
 from .registry import initialize
 from .state import DEFAULT_STATE, save_state
 from .tsv import write_tsv
