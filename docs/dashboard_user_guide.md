@@ -90,12 +90,17 @@ Other options:
 the numbers are:
 
 - **registry collected 4 h ago**: the registry, which changes only when `simmgr collect` runs.
+  When the live overlay holds states the registry does not have yet, this turns amber and gives
+  the count ("47 not collected"). Click it for the `simmgr collect` command that records them.
+  Being behind is freshness, not a problem, so it is not counted among the problems.
 - **live 20 s ago**: what Slurm, the group logs and the completion markers show now. A purple dot
   next to a status means it comes from this live overlay and is not yet in the registry (for
   example a job that ended since the last collect). The overlay uses collect's own rules in a dry
   run, so it says what `collect` would record.
 
-The refresh button asks Slurm again (at most once every 10 seconds). The page also checks every
+The **search box** jumps to a node by a prefix of its id, to an attempt by its Slurm job id
+(`61433685` or `61433685_1`), to a study by its id, or to a sheet by its name. One match opens at
+once, and several are listed. The refresh button asks Slurm again (at most once every 10 seconds). The page also checks every
 15 seconds, while it is visible, whether anything changed. The sun or moon button switches between
 the light and dark themes and following the system. Times are in your browser's time zone.
 
@@ -125,6 +130,11 @@ from your laptop's browser. They show a copy button for the path instead.
   **+ level**, so any other hierarchy is one click away.
 - **Rows:** the caret opens a row in place. A click on the name shows only that group, and the
   breadcrumb grows. Small groups are drawn as one square per child, larger ones as a bar.
+- **Names:** a node is named by what tells it apart, not by its id: its kind, then the label and
+  replicate values that the levels above do not already fix ("measure · profile full ·
+  replicate 0"), then its short id in gray. Problem lists name nodes the same way.
+- **CPU time** is the CPU time used by the group's attempts, including the time so far of those
+  running. **peak** is the largest memory figure that is a measurement (see Resources).
 - **Counts** are of distinct nodes, so a parent can count fewer than the sum of its children. The
   "shared" mark shows where that happens. Columns sort with a click on the header.
 - **Filters:** the filter box takes the same expressions as `simmgr select --where`, for example
@@ -154,10 +164,16 @@ Esc closes the innermost panel.
 - **Queue**: your Slurm jobs for this project, with state, pending reason, elapsed time against
   the limit, node, and estimated start. The queue of all projects is at **Queue** on the list of
   projects, where jobs that belong to no listed project are one closed group.
-- **Resources**: the assessment's verdicts per node kind (each count opens the tree filtered to
-  those nodes), predicted against observed time and memory, CPU hours, and a
-  `resources.kinds` block to copy into the next run's config, with what the planner would then
-  request.
+- **Resources**: the assessment's verdicts per node kind, each node counted once by its latest
+  attempt that ran, with earlier attempts (since retried) on a line of their own. Each count opens
+  the tree filtered to those nodes. Then come predicted against observed time and memory, CPU
+  hours, and a `resources.kinds` block to copy into the next run's config, with what the planner
+  would then request.
+  - Memory figures are drawn by source: filled for a measurement, and hollow for a group peak
+    (an upper bound for one node).
+  - Memory figures that are hollow and gray are not trusted: Slurm's figure for a task shorter
+    than twice its sampling interval, which is about a megabyte whatever the task used. These are
+    left out of the suggestion and of every "largest peak".
 - **Results**: records and error rows per node kind and per group of the tree, and the panels that
   tools wrote, drawn as given. For the pilot that is popstatgensim's verification panel.
 
@@ -175,6 +191,14 @@ paths it builds itself inside the project, and only their tail. The only command
 
 Wherever the old dashboard had a button, this one shows the command with the project's config path,
 for you to copy and run.
+
+**Which config.** Commands name the `config` of the project's entry in the projects file (default
+`<root>/project_config.yaml`). A project can be planned with several configs. The pilot, for
+example, has one per cost class, each with its own Slurm setup, code path and resource fallbacks.
+A command that plans, submits or runs nodes then carries an amber line: use the config the sheet
+was planned with. The line names the sheet and the config the nodes' latest plan used. That config
+is read from the plan's `sbatch_commands.sh` until `simmgr plan` records it itself (version 2,
+E7). `collect` is safe with any of the project's configs.
 
 ## 4. Static export and snapshot
 

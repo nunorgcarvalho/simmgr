@@ -158,6 +158,30 @@ async function run() {
         if (first) check(qq.q, false, String(e.message || e).split("\n")[0]);
       }
     }
+    if (!EXPORT && width === 1600 && theme === "light") {
+      // the search box (design 3.2): a node's id prefix opens its panel
+      try {
+        await page.goto(PAGE + "#/");
+        await settle(page);
+        await page.locator(".prow").first().click();
+        await settle(page);
+        await page.locator('table.tree tbody tr[data-depth="0"]').first().waitFor();
+        const pid = /#\/p\/([^/?]+)/.exec(page.url())[1];
+        const id = await page.evaluate(async (pid) => {
+          const s = await SD.data.api.dimensions(pid);
+          const k = s.dimensions.find((d) => d.name === "kind").values[0];
+          const lv = await SD.data.api.tree(pid, { by: ["kind"], unit: "node", path: [k.value !== undefined ? k.value : k] });
+          return lv.leaves[0].node;
+        }, pid);
+        await page.locator('[data-testid="find"]').fill(id.slice(0, 8));
+        await page.locator('[data-testid="find"]').press("Enter");
+        await page.locator('[data-testid="node-panel"]').waitFor({ timeout: 5000 });
+        check("search box: a node id prefix opens the node", page.url().includes("node=" + id));
+        if (SHOTS) await page.screenshot({ path: join(OUT, `${MODE}_search_node.png`), fullPage: true });
+      } catch (e) {
+        check("search box: a node id prefix opens the node", false, String(e.message || e).split("\n")[0]);
+      }
+    }
     if (EXPORT && width === 1600 && theme === "light") {
       // every preset of the tree opens from disk
       await page.goto(PAGE + "#/");
