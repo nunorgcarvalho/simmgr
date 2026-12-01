@@ -141,7 +141,7 @@ def run(args: argparse.Namespace) -> int:
                               **_plan_options(args))
         print(json.dumps({"rounds": loop.rounds, "plans": loop.plans, "finished": loop.finished, "nodes": loop.last_counts},
                          sort_keys=True))
-        return 0 if loop.finished else 1
+        return 0 if loop.finished and not loop.last_counts.get("unavailable") else 1
     result = make_plan(config, selection, chain=args.chain, force=args.force, **_plan_options(args))
     _report_plan(result)
     if result.empty:

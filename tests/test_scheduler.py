@@ -384,7 +384,7 @@ def test_collect_records_artifacts_built_outside_the_scheduler(project: Path, tm
 
     assert run_node(project / "nodes", pop.id, handle()).outcome == "built"
     assert statuses(project)[pop.id] == st.READY
-    assert collect(config_of(project))["artifacts_recorded"] == 1
+    assert collect(config_of(project), probe=no_slurm)["artifacts_recorded"] == 1
     assert statuses(project)[pop.id] == st.SUCCEEDED and attempt_statuses(project, pop.id) == []
 
 
@@ -451,3 +451,28 @@ def test_cli_plan_submit_collect_and_run_local(project: Path, tmp_path: Path) ->
     assert local.returncode == 0, local.stderr
     assert json.loads(local.stdout)["counts"] == {"built": 1 + 1 + 2}
     assert set(statuses(project).values()) == {st.SUCCEEDED}
+
+
+def test_forcing_a_node_on_slurm_rebuilds_it_and_leaves_its_descendants(project: Path, tmp_path: Path) -> None:
+    pops, cohorts, ests = three_levels(project, tmp_path, n_cohorts=1, n_est=1)
+    (tmp_path / "fail_b").unlink()
+    config = config_of(project)
+    loop = run_until_done(config, chain=True, poll_seconds=0, probe=no_slurm, sleep=lambda s: None)
+    assert loop.finished and len(loop.plans) == 1
+    runs = len(lines(tmp_path / "runs"))
+    forced = make_plan(config, chain=True, force=[pops["a"].id])
+    assert forced.frontier.planned == [pops["a"].id]
+    assert submit_plan(config, forced.plan_id).ok
+    assert collect(config, probe=no_slurm)["artifacts_recorded"] == 1
+    assert len(lines(tmp_path / "runs")) == runs + 1
+    assert attempt_statuses(project, pops["a"].id) == [st.SUCCEEDED, st.SUCCEEDED]
+    assert attempt_statuses(project, cohorts[("a", 0)].id) == [st.SUCCEEDED]  # not invalidated
+    cascade = make_plan(config, chain=True, force=[pops["a"].id], force_descendants=True)
+    assert [len(w) for w in cascade.frontier.waves] == [1, 1, 1]
+
+
+def test_until_done_stops_when_only_blocked_work_is_left(project: Path, tmp_path: Path) -> None:
+    pops, cohorts, ests = three_levels(project, tmp_path, n_cohorts=1, n_est=1)
+    loop = run_until_done(config_of(project), chain=True, poll_seconds=0, probe=no_slurm, sleep=lambda s: None)
+    assert loop.finished and loop.last_counts.get("unavailable") == 3  # population b failed; its cohort and estimate blocked
+    assert statuses(project)[ests[("b", 0, 0)].id] == st.BLOCKED

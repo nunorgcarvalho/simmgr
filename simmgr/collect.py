@@ -121,7 +121,9 @@ def collect(config: dict[str, Any], plan: str | None = None, probe: Probe | None
         unknown = [r["id"] for r in rows(conn, "SELECT id FROM nodes WHERE artifact_path IS NULL ORDER BY id")]
     log_cache: dict[str, dict[str, Any]] = {}
     updates = [(a, *classify_attempt(a, nodes_dir, log_cache, probe)) for a in active]
-    complete = [n for n in unknown if is_complete(nodes_dir, n, "marker")]
+    # unknown artifacts, plus the ones just rebuilt (a forced rebuild replaces the recorded summary)
+    rebuilt = [a["node_id"] for a, status, _ in updates if status == st.SUCCEEDED]
+    complete = [n for n in dict.fromkeys(unknown + rebuilt) if is_complete(nodes_dir, n, "marker")]
     counts: dict[str, int] = {}
     with connect(registry_path(config)) as conn, transaction(conn):
         now = utc_now()
@@ -142,5 +144,5 @@ def collect(config: dict[str, Any], plan: str | None = None, probe: Probe | None
         refresh_statuses(conn, list(dict.fromkeys([a["node_id"] for a, _, _ in updates] + complete)))
         update_metadata(conn)
     if complete:
-        counts["artifacts_recorded"] = len(complete)
+        counts["artifacts_recorded"] = len(complete)  # includes artifacts of attempts that just succeeded
     return counts
