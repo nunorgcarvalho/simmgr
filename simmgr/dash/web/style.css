@@ -112,7 +112,7 @@ button { font: inherit; color: inherit; }
 .crumbs a:hover { background: var(--hover); text-decoration: none; color: var(--ink); }
 .crumbs .crumb.here { color: var(--ink); font-weight: 600; }
 .crumbs .sep { color: var(--ink-3); flex: none; }
-.crumb .dim { color: var(--ink-3); font-weight: 400; margin-right: 4px; }
+.crumbs .dim { color: var(--ink-3); font-weight: 400; margin-right: 5px; }
 .fresh { display: flex; align-items: center; gap: 10px; color: var(--ink-2); white-space: nowrap; font-size: 12px; }
 .fresh b { font-weight: 500; color: var(--ink); }
 .iconbtn {
@@ -329,16 +329,18 @@ input:focus { outline: 2px solid var(--focus); outline-offset: -1px; }
 .tree tr:last-child td { border-bottom: none; }
 .tree tbody tr:hover td { background: var(--hover); }
 .tree tr.sel td { background: var(--selected); }
-.tree td:first-child { width: 36%; max-width: 0; }
+.tree td:first-child { width: 36%; max-width: 0; overflow: hidden; }
+.tree th.num, .tbl th.num { text-align: right; }
 .tree .namecell { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .tree .caret { width: 20px; height: 20px; border: none; background: none; cursor: pointer; color: var(--ink-3); border-radius: 4px; display: inline-flex; align-items: center; justify-content: center; padding: 0; flex: none; }
 .tree .caret:hover { background: var(--surface-3); color: var(--ink); }
 .tree .caret svg { transition: transform 0.12s; }
 .tree .caret.open svg { transform: rotate(90deg); }
-.tree .nm { overflow: hidden; text-overflow: ellipsis; cursor: pointer; color: var(--ink); }
+.tree .nm { overflow: hidden; text-overflow: ellipsis; cursor: pointer; color: var(--ink); flex: 0 1 auto; min-width: 2.5em; white-space: nowrap; }
+.tree .leafmeta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 0 1 auto; }
 .tree .nm:hover { color: var(--accent); text-decoration: underline; }
 .tree .nm.none { color: var(--ink-3); font-style: italic; }
-.tree .dimk { color: var(--ink-3); font-size: 11.5px; margin-right: 4px; flex: none; }
+.tree .dimk { color: var(--ink-3); font-size: 11.5px; margin-right: 4px; flex: 0 2 auto; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .tree .barcell { width: 200px; min-width: 160px; }
 .tree .badge { font-size: 10.5px; padding: 0 5px; border-radius: 8px; border: 1px solid var(--line-2); color: var(--ink-2); flex: none; }
 .tree .zero { color: var(--ink-3); }
@@ -352,7 +354,16 @@ input:focus { outline: 2px solid var(--focus); outline-offset: -1px; }
 .tree .more td { color: var(--ink-3); }
 @media (max-width: 1500px) { .tree .c-change { display: none; } }
 .with-panel .tree .c-change, .with-panel .tree .c-time { display: none; }
-.with-panel .tree .barcell { width: 180px; }
+.with-panel .tree .barcell { width: 140px; min-width: 110px; }
+.with-panel .tree td:first-child { width: 50%; }
+@media (max-width: 1450px) {
+  .with-panel .tree .c-run, .with-panel .tree .c-peak, .with-panel .tree .badge { display: none; }
+  .panel .tbl .status .exact { display: none; }
+}
+.tblwrap { overflow-x: auto; }
+.phead.compact { padding: 12px 16px; }
+.phead.compact h1 { font-size: 16px; }
+.phead.compact .bigbar { margin: 10px 0 6px; }
 .with-panel .page { padding-left: 16px; padding-right: 16px; }
 
 /* ---------- node panel parts ---------- */
@@ -402,6 +413,7 @@ input:focus { outline: 2px solid var(--focus); outline-offset: -1px; }
 .timeline { display: block; width: 100%; overflow: visible; }
 .timeline .axis { stroke: var(--line-2); }
 .timeline text { fill: var(--ink-2); font-size: 10.5px; font-family: var(--font); }
+.timeline text.on-bar { fill: #fff; font-weight: 600; }
 .timeline .ev { stroke: var(--surface); stroke-width: 1.5; }
 .timeline .span { opacity: 0.85; }
 

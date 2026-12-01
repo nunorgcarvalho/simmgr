@@ -142,10 +142,10 @@
 
       <${P.Section} title="Attempts" count=${(d.attempts || []).length} id="attempts">
         ${(d.attempts || []).length
-          ? html`<table class="tbl" data-testid="attempts">
+          ? html`<div class="tblwrap"><table class="tbl" data-testid="attempts">
               <thead><tr><th>#</th><th>status</th><th>job</th><th>time</th><th>memory</th><th>exit</th><th>verdict</th></tr></thead>
               <tbody>${d.attempts.map((t) => html`<${AttemptRow} t=${t} onOpen=${() => go({ attempt: t.attempt_id, log: null })} />`)}</tbody>
-            </table>`
+            </table></div>`
           : html`<div class="faint">No attempt yet.</div>`}
       </${P.Section}>
 
@@ -283,6 +283,10 @@
   function LogView({ a, attempt, stream, version }) {
     const [q, setQ] = useState("");
     const [only, setOnly] = useState(false);
+    // the stream shown is part of the view, so it goes in the address (without a history entry)
+    useEffect(() => {
+      if (!a.log && stream) go({ log: stream }, { replace: true });
+    }, [a.log, stream]);
     const isGroup = stream === "group" && attempt.group_log && attempt.group_log.length;
     const r = D.useApi(() => (isGroup ? null : D.api.log(a.pid, a.attempt, stream, 200)), [a.pid, a.attempt, stream, version]);
     let lines, meta;

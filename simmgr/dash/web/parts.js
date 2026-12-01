@@ -407,7 +407,11 @@
             )} onMouseLeave=${hideTip}>
           <line x1=${a} x2=${b} y1=${y + 6} y2=${y + 6} stroke="var(--line-2)" stroke-dasharray="2 2" />
           <rect class="span" x=${b} y=${y} width=${Math.max(3, c - b)} height="12" rx="3" fill=${color(g)} />
-          <text x=${Math.min(W - 40, c + 5)} y=${y + 10}>${s.label}</text>
+          ${c + 40 < W
+            ? html`<text x=${c + 5} y=${y + 10}>${s.label}</text>`
+            : c - b > 30
+              ? html`<text class="on-bar" x=${c - 5} y=${y + 10} text-anchor="end">${s.label}</text>`
+              : html`<text x=${b - 5} y=${y + 10} text-anchor="end">${s.label}</text>`}
         </g>`;
       })}
       <line class="axis" x1=${pad} x2=${W - pad} y1=${evY} y2=${evY} />

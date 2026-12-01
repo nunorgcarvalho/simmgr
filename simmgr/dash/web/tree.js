@@ -61,6 +61,17 @@
     if (!s) return html`<div class="card phead"><div class="skeleton" style=${{ width: "30%", height: "18px" }}></div><div class="skeleton" style=${{ width: "100%", height: "14px", marginTop: "18px" }}></div></div>`;
     const pageLink = (page) => SD.app.toHash({ view: "project", pid: a.pid, page, by: a.by, unit: a.unit });
     const probs = (s.problems && s.problems.count) || 0;
+    const compact = !!(a.study || a.node || a.attempt);
+    if (compact)
+      return html`<section class="card phead compact" data-testid="project-header">
+        <div style=${{ display: "flex", alignItems: "baseline", gap: "12px", flexWrap: "wrap" }}>
+          <h1>${s.title || s.project}</h1>
+          <a href=${pageLink("problems")} class="muted">${probs} problem${probs === 1 ? "" : "s"}</a>
+          <span class="faint">${(s.now && s.now.text) || ""}</span>
+        </div>
+        <div class="bigbar"><${P.StatusBar} counts=${s.counts} fluid=${true} width=${600} height=${10} live=${s.live} /></div>
+        <${P.Legend} counts=${s.counts} />
+      </section>`;
     return html`<section class="card phead" data-testid="project-header">
       <div style=${{ display: "flex", gap: "16px", alignItems: "flex-start" }}>
         <div style=${{ flex: 1, minWidth: 0 }}>
@@ -284,10 +295,10 @@
     { id: "key", label: null, cls: "" },
     { id: "bar", label: "status", cls: "barcell", sort: false },
     { id: "done", label: "done", cls: "num" },
-    { id: "running", label: "run", cls: "num" },
+    { id: "running", label: "run", cls: "num c-run" },
     { id: "failed", label: "fail", cls: "num" },
     { id: "time", label: "time", cls: "num c-time" },
-    { id: "peak", label: "peak", cls: "num" },
+    { id: "peak", label: "peak", cls: "num c-peak" },
     { id: "change", label: "last change", cls: "num c-change" },
     { id: "problems", label: "problems", cls: "num" },
   ];
@@ -410,10 +421,10 @@
           ? html`<${P.Squares} items=${r.squares} />`
           : html`<${P.StatusBar} counts=${c} width=${170} height=${9} title=${r.label} live=${r.live} />`}</td>
         <td class="num">${P.fmtInt(c.done || 0)}<span class="faint"> / ${P.fmtInt(c.total)}</span></td>
-        <td class=${"num" + (c.running ? "" : " zero")}>${P.fmtInt(c.running || 0)}</td>
+        <td class=${"num c-run" + (c.running ? "" : " zero")}>${P.fmtInt(c.running || 0)}</td>
         <td class=${"num" + (c.failed ? " failn" : " zero")}>${P.fmtInt(c.failed || 0)}</td>
         <td class="num c-time" title=${r.used_cpu_hours !== undefined ? P.fmtCpuH(r.used_cpu_hours) + " of " + P.fmtCpuH(r.allocated_cpu_hours) + " allocated" : ""}>${P.fmtHours(r.elapsed_seconds)}</td>
-        <td class="num">${P.fmtGB(r.peak_rss_gb)}</td>
+        <td class="num c-peak">${P.fmtGB(r.peak_rss_gb)}</td>
         <td class="num c-change faint">${r.last_change ? P.fmtAgo(r.last_change) : "–"}</td>
         <td class="num">${r.problems ? html`<span class="probn">${r.problems}</span>` : html`<span class="zero">0</span>`}</td>
       </tr>
@@ -444,16 +455,15 @@
     const la = l.latest_attempt;
     return html`<tr class=${"leaf" + (sel ? " sel" : "")} data-node=${l.node} style=${{ cursor: "pointer" }} onClick=${open}>
       <td><div class="namecell" style=${{ paddingLeft: depth * 18 + 24 + "px" }}>
-        <span class="nm" role="button" tabindex="0" onKeyDown=${(e) => e.key === "Enter" && open()}>${P.short(l.node, 12)}</span>
-        <span class="faint">${l.kind}${l.role && l.role !== l.kind ? " · " + l.role : ""}</span>
-        ${l.study ? html`<span class="faint mono" style=${{ fontSize: "11px" }} title=${"study " + l.study}>in ${P.short(l.study)}</span>` : null}
+        <span class="nm" role="button" tabindex="0" title=${l.node} onKeyDown=${(e) => e.key === "Enter" && open()}>${P.short(l.node, 12)}</span>
+        <span class="faint leafmeta" title=${(l.role || l.kind) + (l.study ? " in study " + l.study : "")}>${l.role || l.kind}${l.study ? " · study " + P.short(l.study) : ""}</span>
       </div></td>
       <td class="barcell"><${P.Status} status=${l.status} group=${l.state} live=${l.live} /></td>
-      <td class="num faint">${l.attempts ? l.attempts + " att." : "no att."}</td>
-      <td class="num faint">${la && la.slurm_job_id ? la.slurm_job_id : ""}</td>
-      <td class="num faint">${la && la.plan ? la.plan.replace("plan_", "p") : ""}</td>
+      <td class="num faint" title="attempts">${l.attempts ? l.attempts + " att." : "no att."}</td>
+      <td class="num faint c-run" title="the latest attempt's Slurm job">${la && la.slurm_job_id ? la.slurm_job_id : ""}</td>
+      <td class="num faint" title="the latest attempt's plan">${la && la.plan ? la.plan.replace("plan_", "p") : ""}</td>
       <td class="num c-time">${l.elapsed_seconds ? P.fmtDur(l.elapsed_seconds) : "–"}</td>
-      <td class="num">${P.fmtGB(l.peak_rss_gb)}</td>
+      <td class="num c-peak">${P.fmtGB(l.peak_rss_gb)}</td>
       <td class="num c-change faint">${l.last_change ? P.fmtAgo(l.last_change) : "–"}</td>
       <td class="num">${l.problem ? html`<span class="probn" title=${typeof l.problem === "string" ? l.problem : (l.problem.text || l.problem.code || "")}>1</span>` : html`<span class="zero">0</span>`}</td>
     </tr>`;
@@ -465,14 +475,14 @@
     const open = () => go({ node: l.node, attempt: l.attempt_id, log: null });
     return html`<tr class=${"leaf" + (sel ? " sel" : "")} data-attempt=${l.attempt_id} style=${{ cursor: "pointer" }} onClick=${open}>
       <td><div class="namecell" style=${{ paddingLeft: depth * 18 + 24 + "px" }}>
-        <span class="nm">${P.short(l.node, 12)}</span><span class="faint">${l.kind} · attempt ${l.attempt}</span>
+        <span class="nm" title=${l.attempt_id}>${P.short(l.node, 12)}</span><span class="faint leafmeta">${l.kind} · attempt ${l.attempt}</span>
       </div></td>
       <td class="barcell"><${P.Status} status=${l.status} group=${l.state} live=${l.live} /></td>
       <td class="num faint">${l.slurm_job_id ? l.slurm_job_id + (l.slurm_array_task_id ? "_" + l.slurm_array_task_id : "") : ""}</td>
-      <td class="num faint"></td>
+      <td class="num faint c-run"></td>
       <td class="num faint">${l.exit_code !== null && l.exit_code !== undefined ? "exit " + l.exit_code : ""}</td>
       <td class="num c-time">${l.used ? P.fmtDur(l.used.elapsed_seconds) : "–"}</td>
-      <td class="num">${l.used ? P.fmtGB(l.used.max_rss_gb) : "–"}</td>
+      <td class="num c-peak">${l.used ? P.fmtGB(l.used.max_rss_gb) : "–"}</td>
       <td class="num c-change faint">${P.fmtAgo(l.ended_at || l.started_at || l.submitted_at)}</td>
       <td class="num">${l.verdict ? html`<span class="tag">${l.verdict}</span>` : ""}</td>
     </tr>`;

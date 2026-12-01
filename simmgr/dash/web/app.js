@@ -171,7 +171,7 @@
         if (a.study) link(P.short(a.study), Object.assign({}, sel, { study: a.study }), "study", "study");
         if (a.node) link(P.short(a.node), Object.assign({}, sel, { study: a.study, node: a.node }), "node", "node");
         if (a.attempt) link("attempt " + (a.attemptLabel || P.short(a.attempt)), Object.assign({}, sel, { study: a.study, node: a.node, attempt: a.attempt }), "attempt", null);
-        if (a.attempt && a.log) link(a.log, null, "log", "log");
+        if (a.attempt && a.log) link({ err: "stderr", out: "stdout", group: "group log" }[a.log] || a.log, null, "log", "log");
       }
     }
     const last = items.length - 1;
