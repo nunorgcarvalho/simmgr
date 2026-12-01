@@ -1,5 +1,7 @@
 # SimMgr Dashboard Pseudo-Specification
 
+> **Superseded.** This describes the previous dashboard, which now starts with `simmgr dashboard-old`. `simmgr dashboard` runs the new one (`dashboard_design.md`, `dashboard_user_guide.md`). This document is deleted when the new dashboard is accepted.
+
 ## 1. Purpose
 
 The **SimMgr Dashboard** is a local web-based GUI for inspecting, monitoring, and optionally controlling SimMgr simulation projects.

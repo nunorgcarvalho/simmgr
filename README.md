@@ -27,4 +27,4 @@ python -m simmgr.cli dashboard
 
 The dashboard is a FastAPI backend plus React/Vite frontend. If the frontend has not been built yet, the server still exposes the JSON API and shows build instructions at `/`.
 
-`docs/user_manual.md` describes the previous flat-run pipeline and is being rewritten; see `docs/dashboard_user_guide.md` for the dashboard. The repo also includes `demos/popstat_demo_simulator.py` plus seeded demo projects under `demos/`.
+`docs/user_manual.md` describes the previous flat-run pipeline and is being rewritten; see `docs/dashboard_user_guide.md` for the dashboard (`simmgr dashboard`). The repo also includes `demos/popstat_demo_simulator.py` plus seeded demo projects under `demos/`.

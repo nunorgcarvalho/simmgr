@@ -1,5 +1,7 @@
 # SimMgr Dashboard Specification: React + FastAPI Local Web App
 
+> **Superseded.** This describes the previous dashboard, which now starts with `simmgr dashboard-old`. `simmgr dashboard` runs the new one (`dashboard_design.md`, `dashboard_user_guide.md`). This document is deleted when the new dashboard is accepted.
+
 ## 1. Purpose
 
 The SimMgr dashboard is a local web application for monitoring, inspecting, and controlling SimMgr simulation projects.
