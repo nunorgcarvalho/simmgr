@@ -135,6 +135,18 @@ with the sum of its members' elapsed times and their largest peak, and its membe
 carry their own figures and predictions but no allocation (verdict `oom`/`timeout`, else
 `in_group`). A node alone in its task has one `node` row judged against its allocation.
 
+## Tool versions (`simmgr/versions.py`)
+
+A node's identity is its spec, not the tool's code, so nodes built by an older version of a tool
+still count as done. A tool may expose `version` (an attribute or a method; popstatgensim gives the
+package version and the git commit of the imported source). The completion marker records it as
+`tool_version`. `simmgr plan` (and `run`) lists the done nodes of the selection and its ancestors
+whose marker version differs from the tool's current one (a marker without a version differs too;
+a tool without a version is not compared): count, `old -> new` versions and a sample go in the
+report, and `flags.other_version_nodes` in `plan.json`. `--rebuild-other-versions` plans them as
+forced rebuilds (their descendants are kept; select `--descendants-of` or use `--force-descendants`
+for more). The check reads one marker per node of the closure.
+
 ## Retries (`simmgr/retry.py`)
 
 A node whose latest run failed is unavailable unless a rule lets it through (`blocked_by_parent`
