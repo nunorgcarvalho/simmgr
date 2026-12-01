@@ -179,7 +179,7 @@
             <td class="num">${i === 0 ? g.index : ""}</td>
             <td class="nowrap">${i === 0 ? html`<span class="mono">${g.group_id}</span>${g.slurm_state ? html` <span class="faint">${g.slurm_state}</span>` : null}${g.live ? html` <i class="live-dot" title="live: not yet collected"></i>` : null}` : ""}</td>
             ${at
-              ? html`<td class="nowrap"><a href=${open(at)} title="Open the node" data-testid="node-link"><span class="mono">${P.short(at.node, 12)}</span></a></td>
+              ? html`<td class="nowrap"><a href=${open(at)} title=${at.node} data-testid="node-link"><span class="mono">${P.short(at.node, 12)}</span></a></td>
                 <td>${at.kind}</td>
                 <td><${P.Status} status=${at.status} group=${at.state} live=${at.live} /></td>
                 <td class="num">${at.used && at.used.elapsed_seconds !== null ? P.fmtDur(at.used.elapsed_seconds) : "–"}</td>

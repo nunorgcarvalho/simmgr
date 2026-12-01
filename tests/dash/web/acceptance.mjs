@@ -222,7 +222,7 @@ async function main() {
 
   /* 6. no network request other than to the API and the page's own files */
   await step("network", async () => {
-    const own = new Set(["/", "/index.html", "/style.css", "/data.js", "/parts.js", "/app.js", "/tree.js", "/node.js",
+    const own = new Set(["/", "/index.html", "/style.css", "/data.js", "/parts.js", "/app.js", "/tree.js", "/node.js", "/plans.js", "/queue.js", "/plans.css",
       "/vendor/preact.umd.js", "/vendor/preact-hooks.umd.js", "/vendor/htm.umd.js"]);
     const bad = requests.filter((u) => {
       if (u.startsWith("data:")) return false;
