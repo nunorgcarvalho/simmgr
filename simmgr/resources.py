@@ -408,8 +408,10 @@ def _memory_observations(rows_: list[dict[str, Any]]) -> list[dict[str, Any]]:
     observations = []
     for item in rows_:
         params = item["params"]
-        if item.get("max_rss_gb") is not None and item.get("max_rss_source") == "slurm":
+        if item.get("max_rss_gb") is not None and item.get("max_rss_source") in ("worker", "slurm"):
             observations.append({"kind": "exact", "value": float(item["max_rss_gb"]), "params": params})
+        elif item.get("max_rss_gb") is not None and item.get("max_rss_source") == "group_peak" and item.get("status") == st.SUCCEEDED:
+            observations.append({"kind": "upper", "value": float(item["max_rss_gb"]), "params": params})  # the group's peak bounds the node
         elif item.get("status") == st.SUCCEEDED and item.get("allocated_ram_gb") is not None:
             observations.append({"kind": "upper", "value": float(item["allocated_ram_gb"]), "params": params})
         elif item.get("status") == st.FAILED_OOM and item.get("allocated_ram_gb") is not None:

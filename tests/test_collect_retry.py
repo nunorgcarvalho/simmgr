@@ -153,7 +153,7 @@ def test_a_specific_sacct_class_wins_over_stderr(project: Path, tmp_path: Path, 
 # --- memory and assessment ------------------------------------------------------------------------
 
 
-def test_peak_memory_is_recorded_for_single_node_groups_only_and_backfilled(project: Path, tmp_path: Path, monkeypatch) -> None:
+def test_peak_memory_is_recorded_for_single_node_groups_and_backfilled(project: Path, tmp_path: Path, monkeypatch) -> None:
     pops, *_ = three_levels(project, tmp_path, n_cohorts=0, n_est=0)
     (tmp_path / "fail_b").unlink()
     config, plan, rows = submitted(project, tmp_path, monkeypatch, one_node_per_group=True)
@@ -166,22 +166,22 @@ def test_peak_memory_is_recorded_for_single_node_groups_only_and_backfilled(proj
     lagging = {"slurm_state": "RUNNING", "max_rss_gb": None}  # sacct has not caught up when the log says done
     collect(config, probe=lambda a: lagging)
     assert attempt_row(project, pops["a"].id)["max_rss_gb"] is None
-    ready = {"slurm_state": "COMPLETED", "max_rss_gb": 3.25}
+    ready = {"slurm_state": "COMPLETED", "max_rss_gb": 3.25, "elapsed_seconds": 120}
     assert collect(config, probe=lambda a: ready)["memory_backfilled"] == 2
     row = attempt_row(project, pops["a"].id)
     assert (row["max_rss_gb"], row["max_rss_source"]) == (3.25, "slurm")
     assert "memory_backfilled" not in collect(config, probe=lambda a: ready)  # not probed again
 
-    # a task that ran several nodes has one peak for all of them: nothing is attributed to one node
+    # a task that ran several nodes has one peak for all of them: each member gets it as an upper bound
     config2, plan2, rows2 = submitted(project, tmp_path, monkeypatch, force=[pops["a"].id, pops["b"].id])
     assert len({r["group_id"] for r in rows2.values()}) == 1
-    for r in rows2.values():
-        write_group_log(project, plan2.plan_id, r["group_id"],
-                        {"event": "group_node_finished", "attempt_id": r["attempt_id"], "outcome": "built"})
+    write_group_log(project, plan2.plan_id, next(iter(rows2.values()))["group_id"],
+                    *({"event": "group_node_finished", "attempt_id": r["attempt_id"], "outcome": "built"} for r in rows2.values()))
     collect(config2, probe=lambda a: ready)
     assert attempt_row(project, pops["a"].id, 0)["max_rss_gb"] == 3.25  # the first plan's figure, untouched
     assert attempt_row(project, pops["a"].id, -1)["attempt_id"] != attempt_row(project, pops["a"].id, 0)["attempt_id"]
-    assert attempt_row(project, pops["a"].id, -1)["max_rss_gb"] is None
+    last = attempt_row(project, pops["a"].id, -1)
+    assert (last["max_rss_gb"], last["max_rss_source"]) == (3.25, "group_peak")
 
 
 def test_resource_assessment_compares_predictions_with_observations(project: Path, tmp_path: Path, monkeypatch) -> None:
@@ -192,7 +192,7 @@ def test_resource_assessment_compares_predictions_with_observations(project: Pat
                     {"event": "group_node_started", "attempt_id": ids["a"]["attempt_id"]},
                     {"event": "group_node_finished", "attempt_id": ids["a"]["attempt_id"], "outcome": "built", "elapsed_seconds": 60.0})
     write_group_log(project, plan.plan_id, ids["b"]["group_id"], {"event": "group_node_started", "attempt_id": ids["b"]["attempt_id"]})
-    states = {ids["a"]["slurm_array_task_id"]: {"slurm_state": "COMPLETED", "max_rss_gb": 1.0}, ids["b"]["slurm_array_task_id"]: {"slurm_state": "OUT_OF_MEMORY"}}
+    states = {ids["a"]["slurm_array_task_id"]: {"slurm_state": "COMPLETED", "max_rss_gb": 1.0, "elapsed_seconds": 120}, ids["b"]["slurm_array_task_id"]: {"slurm_state": "OUT_OF_MEMORY"}}
     collect(config, probe=lambda a: states[a["slurm_array_task_id"]])
     table = {r["node_id"]: r for r in read_tsv(plan.plan_dir / "resource_assessment.tsv")}
     assert table[pops["a"].id]["kind"] == "pop" and table[pops["a"].id]["observed_max_rss_gb"] == "1.0000"

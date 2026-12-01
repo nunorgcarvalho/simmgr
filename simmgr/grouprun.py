@@ -20,9 +20,10 @@ from typing import Any, Collection, Mapping, Sequence
 from .claims import DEFAULT_HEARTBEAT_INTERVAL, DEFAULT_STALE_AFTER
 from .events import json_safe
 from .identity import Node
+from . import memory
 from .logging_utils import append_jsonl
 from .nodestore import read_node
-from .noderun import NodeOutcome, ParentCache, run_node
+from .noderun import BUILT, FAILED, NodeOutcome, ParentCache, run_node
 from .tool import ToolHandle
 
 
@@ -96,10 +97,14 @@ def run_group(
     for node in nodes:
         extra = dict(context.get(node.id, {}))
         log("group_node_started", node_id=node.id, kind=node.kind, **extra)
+        reset = memory.reset_peak()
         outcome = run_node(nodes_dir, node.id, tool, cache=cache, force=forced(node.id), stale_after=stale_after,
                            heartbeat_interval=heartbeat_interval, verify=verify, context=extra)
         outcomes.append(outcome)
-        log("group_node_finished", **{**outcome.as_dict(), **extra})
+        peak = {}
+        if outcome.outcome in (BUILT, FAILED):  # the others ran nothing, so their peak says nothing
+            peak = {"peak_rss_gb": memory.peak_rss_gb(), "peak_rss_reset": reset}
+        log("group_node_finished", **{**outcome.as_dict(), **extra, **peak})
     result = GroupResult(outcomes, cache.hits, cache.loads)
     log("group_finished", counts=result.counts(), cache_hits=cache.hits, cache_loads=cache.loads)
     return result

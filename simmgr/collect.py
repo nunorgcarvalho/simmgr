@@ -21,9 +21,14 @@ Retry rules are in :mod:`simmgr.retry`. The evidence, in order of precedence:
    (exit code -9/137) or was the last node to start in its group: stderr is shared by the
    whole group, so a node that failed on its own earlier must not inherit a later node's OOM.
 
-Memory: ``max_rss_gb`` (``max_rss_source = 'slurm'``) is recorded only for attempts alone in
-their Slurm task, since sacct reports one peak per task, not per node. Attempts that ended
-before sacct had the figure are completed by a later collect (:func:`backfill_memory`).
+Memory: ``max_rss_gb`` comes first from the worker's own measurement of the node, the
+``peak_rss_gb`` of its ``group_node_finished`` line (``max_rss_source = 'worker'``; see
+:mod:`simmgr.memory`). Failing that, from sacct, which reports one peak per Slurm task: it is the
+attempt's figure when it is alone in its task (``'slurm'``) and an upper bound for each member of a
+group (``'group_peak'``), and it is trusted only when the task ran at least twice the accounting
+interval (:func:`simmgr.slurm.sacct_memory_trusted`), since its sampler misses short tasks.
+Attempts that ended before sacct had the figure are completed by a later collect
+(:func:`backfill_memory`).
 
 A task that Slurm ended (any terminal state, including TIMEOUT and OUT_OF_MEMORY) cannot run its
 cleanup, so it leaves the ``claim/`` of the node it was building. Once the attempt is classified,
@@ -49,7 +54,7 @@ from .claims import release_if_owned_by
 from .nodestore import artifact_dir, claim_path
 from .noderun import BLOCKED, BUILT, CLAIMED, FAILED, SKIPPED
 from .registry import connect, record_artifact, refresh_statuses, rows, transaction, update_metadata
-from .slurm import classify_slurm_state, sacct_attempt_info, stderr_class
+from .slurm import accounting_interval, classify_slurm_state, sacct_attempt_info, sacct_memory_trusted, stderr_class
 from .time_utils import utc_now
 from .tsv import read_tsv, write_tsv
 
@@ -103,12 +108,14 @@ def classify_attempt(
     *,
     config: Mapping[str, Any] | None = None,
     group_sizes: Mapping[tuple[Any, Any], int] | None = None,
+    interval: float | None = None,
 ) -> tuple[str, dict[str, Any]]:
     """The new status of one active attempt and the fields to record.
 
     ``config`` enables the stderr evidence (it locates the logs); ``group_sizes`` maps
     ``(plan_id, group_id)`` to the number of attempts in that Slurm task, which decides whether
-    the sacct peak memory belongs to this attempt alone.
+    the sacct peak memory belongs to this attempt alone; ``interval`` is Slurm's memory sampling
+    interval in seconds (default: ask Slurm).
     """
     log = _group_log(attempt.get("attempt_log_path"), log_cache)
     aid = attempt["attempt_id"]
@@ -130,8 +137,10 @@ def classify_attempt(
             found = stderr_class(config, attempt) if (killed or last) else None
             if found:
                 return found, {**fields, "exit_reason": f"slurm stderr: {found}"}
-        if alone and attempt.get("slurm_job_id") and not attempt.get("max_rss_gb"):
-            fields.update(_memory_fields(probe(attempt) or {}))
+        if finished.get("peak_rss_gb") is not None:
+            fields.update(max_rss_gb=finished["peak_rss_gb"], max_rss_source="worker")
+        elif attempt.get("slurm_job_id") and not attempt.get("max_rss_gb") and finished.get("outcome") in (BUILT, FAILED):
+            fields.update(_memory_fields(probe(attempt) or {}, alone, interval))
         return status, fields
     if is_complete(nodes_dir, attempt["node_id"], "marker"):
         return st.SUCCEEDED, {**fields, "exit_reason": "complete artifact; no outcome in the group log"}
@@ -146,8 +155,8 @@ def classify_attempt(
     for key in ("elapsed_seconds", "exit_code"):
         if slurm.get(key) is not None and key not in fields:
             fields[key] = slurm[key]
-    if alone:
-        fields.update(_memory_fields(slurm))
+    if alone or started:
+        fields.update(_memory_fields(slurm, alone, interval))
     if started or not log["exists"]:
         reason = slurm.get("slurm_state")
         if failure in (None, st.FAILED_UNKNOWN):
@@ -160,12 +169,16 @@ def classify_attempt(
     return st.NOT_STARTED, {**fields, "exit_reason": f"group ended ({slurm.get('slurm_state')}) before this node started"}
 
 
-def _memory_fields(slurm: Mapping[str, Any]) -> dict[str, Any]:
-    """``max_rss_gb`` from a terminal sacct record, else nothing (sacct may lag the log)."""
+def _memory_fields(slurm: Mapping[str, Any], alone: bool = True, interval: float | None = None) -> dict[str, Any]:
+    """``max_rss_gb`` from a terminal sacct record of a task that ran long enough to be sampled,
+    else nothing (sacct may lag the log). For a member of a group the figure is the group's peak,
+    an upper bound for the member (source ``group_peak``)."""
     state = (slurm.get("slurm_state") or "").upper()
     if slurm.get("max_rss_gb") is None or not any(token in state for token in TERMINAL_SLURM):
         return {}
-    return {"max_rss_gb": slurm["max_rss_gb"], "max_rss_source": "slurm"}
+    if not sacct_memory_trusted(slurm.get("elapsed_seconds"), interval if interval is not None else accounting_interval()):
+        return {}
+    return {"max_rss_gb": slurm["max_rss_gb"], "max_rss_source": "slurm" if alone else "group_peak"}
 
 
 def group_sizes(conn) -> dict[tuple[Any, Any], int]:
@@ -174,8 +187,8 @@ def group_sizes(conn) -> dict[tuple[Any, Any], int]:
     return {(r["plan_id"], r["group_id"]): r["n"] for r in found}
 
 
-def backfill_memory(conn, probe: Probe, hours: float = MEMORY_BACKFILL_HOURS) -> int:
-    """Fill ``max_rss_gb`` of recently ended single-node attempts that sacct could not report yet.
+def backfill_memory(conn, probe: Probe, hours: float = MEMORY_BACKFILL_HOURS, interval: float | None = None) -> int:
+    """Fill ``max_rss_gb`` of recently ended attempts that sacct could not report yet.
 
     Once sacct says the job is over, an attempt with no figure is marked ``max_rss_source =
     'unavailable'`` so it is never probed again. Returns the number of attempts completed.
@@ -190,26 +203,27 @@ def backfill_memory(conn, probe: Probe, hours: float = MEMORY_BACKFILL_HOURS) ->
     )
     done = 0
     for attempt in candidates:
-        if sizes.get((attempt["plan_id"], attempt["group_id"])) != 1:
-            continue
+        alone = sizes.get((attempt["plan_id"], attempt["group_id"])) == 1
         slurm = probe(attempt) or {}
         state = (slurm.get("slurm_state") or "").upper()
         if not any(token in state for token in TERMINAL_SLURM):
             continue
-        found = _memory_fields(slurm)
+        found = _memory_fields(slurm, alone, interval)
         conn.execute("UPDATE attempts SET max_rss_gb = ?, max_rss_source = ? WHERE attempt_id = ?",
                      (found.get("max_rss_gb"), found.get("max_rss_source", "unavailable"), attempt["attempt_id"]))
         done += bool(found)
     return done
 
 
-def collect(config: dict[str, Any], plan: str | None = None, probe: Probe | None = None) -> dict[str, int]:
+def collect(config: dict[str, Any], plan: str | None = None, probe: Probe | None = None,
+            interval: float | None = None) -> dict[str, int]:
     """Update active attempts (of one plan, or all), record complete artifacts; return status counts.
 
     Also completes memory figures that sacct lagged on, and rewrites ``resource_assessment.tsv``
     of every plan whose attempts changed (and of ``plan``).
     """
     probe = probe or sacct_probe
+    interval = accounting_interval() if interval is None else interval
     nodes_dir = configured_path(config, "nodes_dir")
     clauses = [f"status IN ({','.join('?' for _ in st.ACTIVE)})"]
     params: list[Any] = sorted(st.ACTIVE)
@@ -221,7 +235,7 @@ def collect(config: dict[str, Any], plan: str | None = None, probe: Probe | None
         unknown = [r["id"] for r in rows(conn, "SELECT id FROM nodes WHERE artifact_path IS NULL ORDER BY id")]
         sizes = group_sizes(conn)
     log_cache: dict[str, dict[str, Any]] = {}
-    updates = [(a, *classify_attempt(a, nodes_dir, log_cache, probe, config=config, group_sizes=sizes)) for a in active]
+    updates = [(a, *classify_attempt(a, nodes_dir, log_cache, probe, config=config, group_sizes=sizes, interval=interval)) for a in active]
     # unknown artifacts, plus the ones just rebuilt (a forced rebuild replaces the recorded summary)
     rebuilt = [a["node_id"] for a, status, _ in updates if status == st.SUCCEEDED]
     complete = [n for n in dict.fromkeys(unknown + rebuilt) if is_complete(nodes_dir, n, "marker")]
@@ -245,7 +259,7 @@ def collect(config: dict[str, Any], plan: str | None = None, probe: Probe | None
         for node_id in complete:
             record_artifact(conn, node_id, str(artifact_dir(nodes_dir, node_id)), read_marker(nodes_dir, node_id).get("summary"))
         refresh_statuses(conn, list(dict.fromkeys([a["node_id"] for a, _, _ in updates] + complete)))
-        filled = backfill_memory(conn, probe)
+        filled = backfill_memory(conn, probe, interval=interval)
         update_metadata(conn)
     released = sum(
         release_if_owned_by(claim_path(nodes_dir, a["node_id"]), a.get("slurm_job_id"), a.get("slurm_array_task_id"))

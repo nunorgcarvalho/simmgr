@@ -60,6 +60,48 @@ def sacct_attempt_info(slurm_job_id: str | None, array_task_id: str | None = Non
     return primary
 
 
+DEFAULT_ACCOUNTING_INTERVAL = 30.0
+_interval_cache: list[float] = []
+
+
+def accounting_interval(refresh: bool = False) -> float:
+    """Seconds between Slurm's samples of a task's memory (``JobAcctGatherFrequency``).
+
+    Read once from ``scontrol show config`` (``task=30`` or a bare ``30``); 30 s when Slurm does
+    not say. A task shorter than a couple of intervals may be sampled once or never, so its MaxRSS
+    cannot be trusted (see :func:`sacct_memory_trusted`).
+    """
+    if _interval_cache and not refresh:
+        return _interval_cache[0]
+    value = DEFAULT_ACCOUNTING_INTERVAL
+    try:
+        result = subprocess.run(["scontrol", "show", "config"], check=False, capture_output=True, text=True, timeout=10)
+        if result.returncode == 0:
+            value = parse_accounting_interval(result.stdout) or value
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        pass
+    _interval_cache[:] = [value]
+    return value
+
+
+def parse_accounting_interval(text: str) -> float | None:
+    """The memory sampling interval in ``scontrol show config`` output, or None."""
+    match = re.search(r"^JobAcctGatherFrequency\s*=\s*(.*)$", text, re.M)
+    if not match:
+        return None
+    value = match.group(1)
+    task = re.search(r"task\s*=\s*(\d+)", value) or re.match(r"\s*(\d+)", value)
+    return float(task.group(1)) if task and float(task.group(1)) > 0 else None
+
+
+def sacct_memory_trusted(elapsed_seconds: float | None, interval: float | None = None) -> bool:
+    """Whether MaxRSS of a task that ran ``elapsed_seconds`` is a measurement: only when it ran at
+    least twice the sampling interval; a shorter task shows whatever the sampler happened to see."""
+    if elapsed_seconds is None:
+        return False
+    return float(elapsed_seconds) >= 2.0 * (DEFAULT_ACCOUNTING_INTERVAL if interval is None else interval)
+
+
 def classify_slurm_state(state: str | None) -> str | None:
     if not state:
         return None

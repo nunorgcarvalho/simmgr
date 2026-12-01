@@ -84,3 +84,13 @@ def test_duplicate_ids_run_once_and_partial_progress_resumes(nodes: Path, tmp_pa
     run_node(nodes, pop.id, handle())
     result = run_group(nodes, [cohorts[0].id, pop.id, pop.id, cohorts[0].id], handle())
     assert result.counts() == {SKIPPED: 1, BUILT: 1}
+
+
+def test_each_built_node_records_its_own_peak_memory(nodes: Path, tmp_path: Path) -> None:
+    pop, cohorts, ests = graph(nodes, tmp_path / "log", n_cohorts=1, per_cohort=1)
+    ids = [pop.id, cohorts[0].id, ests[0].id]
+    run_group(nodes, ids, handle(), group_log=tmp_path / "group.jsonl")
+    finished = [e for e in read_jsonl(tmp_path / "group.jsonl") if e["event"] == "group_node_finished"]
+    assert len(finished) == 3 and all(e["peak_rss_gb"] > 0 and isinstance(e["peak_rss_reset"], bool) for e in finished)
+    run_group(nodes, ids, handle(), group_log=tmp_path / "again.jsonl")  # skipped nodes ran nothing: no figure
+    assert all("peak_rss_gb" not in e for e in read_jsonl(tmp_path / "again.jsonl") if e["event"] == "group_node_finished")
