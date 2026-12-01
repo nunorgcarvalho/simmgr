@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -124,3 +125,61 @@ def test_group_members_without_their_own_figure_get_the_group_peak_as_an_upper_b
         assert (row["max_rss_gb"], row["max_rss_source"]) == (2.0, "group_peak")
     g = next(r for r in read_tsv(plan.plan_dir / "resource_assessment.tsv") if r["row_type"] == "group")
     assert g["observed_max_rss_gb"] == "2.0000" and g["max_rss_source"] == "group_peak"
+
+
+# --- tool versions ----------------------------------------------------------------------------
+
+
+def _built_project(project: Path, tmp_path: Path):
+    from simmgr.scheduler import make_plan, submit_plan
+    from test_scheduler import no_slurm
+
+    pops, cohorts, ests = three_levels(project, tmp_path, n_cohorts=1, n_est=1)
+    (tmp_path / "fail_b").unlink()
+    config = config_of(project)
+    plan = make_plan(config, chain=True)
+    submit_plan(config, plan.plan_id)
+    collect(config, probe=no_slurm)
+    return config, pops, cohorts, ests
+
+
+def test_the_plan_lists_done_nodes_built_by_another_tool_version_and_can_rebuild_them(project: Path, tmp_path: Path, monkeypatch, capsys) -> None:
+    import counting_tool
+    from simmgr.frontier import Selection
+    from simmgr.scheduler import make_plan
+    from simmgr.scheduler_cli import _report_plan
+
+    config, pops, cohorts, ests = _built_project(project, tmp_path)
+    marker_versions = {json.loads(p.read_text())["tool_version"] for p in (project / "nodes").glob("*/artifact/artifact.json")}
+    assert marker_versions == {"counting-1"}
+    same = make_plan(config, chain=True)
+    assert same.empty and same.other_versions == {}
+
+    monkeypatch.setattr(counting_tool.CountingTool, "version", "counting-2")
+    listed = make_plan(config, chain=True)
+    assert listed.empty  # reported, not rebuilt
+    assert len(listed.other_versions) == 2 + 2 + 2 and set(listed.other_versions.values()) == {("counting-1", "counting-2")}
+    only = make_plan(config, Selection(kinds=("est",)), chain=True)
+    assert set(only.other_versions) == {n.id for n in ests.values()} | {n.id for n in cohorts.values()} | {n.id for n in pops.values()}
+
+    _report_plan(listed)
+    report = json.loads(capsys.readouterr().out)
+    assert report["other_version_nodes"]["count"] == 6 and report["other_version_nodes"]["versions"] == {"counting-1 -> counting-2": 6}
+
+    again = make_plan(config, chain=True, rebuild_other_versions=True)
+    assert not again.empty and set(again.frontier.planned) == set(listed.other_versions) and set(again.frontier.forced) == set(listed.other_versions)
+    assert json.loads((again.plan_dir / "plan.json").read_text())["flags"]["rebuild_other_versions"] is True
+
+
+def test_markers_without_a_version_differ_and_a_tool_without_one_is_never_compared(project: Path, tmp_path: Path, monkeypatch) -> None:
+    import counting_tool
+    from simmgr.scheduler import make_plan
+
+    config, pops, *_ = _built_project(project, tmp_path)
+    marker = project / "nodes" / pops["a"].id / "artifact" / "artifact.json"
+    data = json.loads(marker.read_text())
+    data["tool_version"] = None
+    marker.write_text(json.dumps(data))
+    assert make_plan(config, chain=True).other_versions == {pops["a"].id: (None, "counting-1")}
+    monkeypatch.delattr(counting_tool.CountingTool, "version")
+    assert make_plan(config, chain=True).other_versions == {}

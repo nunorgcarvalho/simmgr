@@ -49,6 +49,7 @@ from .state import next_number
 from .time_utils import utc_now
 from .tool import ToolHandle, resolve_tool
 from .tsv import read_tsv, write_tsv
+from .versions import other_version_nodes
 
 SELECTED_COLUMNS = ["node_id", "kind", "tool", "wave", "main_parent", "parents", "force", "external_jobs"]
 SKIPPED_COLUMNS = ["node_id", "kind", "reason"]
@@ -76,6 +77,7 @@ class PlanResult:
     groups: list[Group] = field(default_factory=list)
     arrays: list[Array] = field(default_factory=list)
     retries: dict[str, str] = field(default_factory=dict)  # node id -> why its resources were raised ("retry after ...")
+    other_versions: dict[str, tuple[str | None, str]] = field(default_factory=dict)  # done nodes built by another tool version
 
     @property
     def empty(self) -> bool:
@@ -84,6 +86,17 @@ class PlanResult:
 
 def tool_handles(references: Iterable[str]) -> dict[str, ToolHandle]:
     return {ref: resolve_tool(ref) for ref in dict.fromkeys(references)}
+
+
+def _versioned_handles(graph: Graph, node_ids: Iterable[str]) -> dict[str, ToolHandle]:
+    """Handles of the tools of ``node_ids`` that resolve; a tool that cannot be imported has no version to compare."""
+    out = {}
+    for ref in dict.fromkeys(graph.nodes[n].tool for n in node_ids):
+        try:
+            out[ref] = resolve_tool(ref)
+        except Exception:  # noqa: BLE001 - a plan of other tools must not depend on this one
+            pass
+    return out
 
 
 def make_plan(
@@ -99,8 +112,13 @@ def make_plan(
     resource_model: str | None = None,
     one_node_per_group: bool = False,
     max_nodes_per_group: int | None = None,
+    rebuild_other_versions: bool = False,
 ) -> PlanResult:
-    """Plan the selected nodes; returns an empty result (no directory) when nothing is plannable."""
+    """Plan the selected nodes; returns an empty result (no directory) when nothing is plannable.
+
+    Done nodes of the closure that another version of their tool built are listed in the result
+    (:mod:`simmgr.versions`); ``rebuild_other_versions`` plans them as forced rebuilds.
+    """
     nodes_dir = configured_path(config, "nodes_dir")
     with connect(registry_path(config)) as conn:
         graph = load_graph(conn)
@@ -109,6 +127,10 @@ def make_plan(
         if unknown_forced:
             raise KeyError(f"not registered: {', '.join(unknown_forced)}")
         rules = RetryRules.from_config(config, retry_failed, retry_policy, respect_attempt_cap)
+        closure_nodes = graph.ancestors_and_self(targets)
+        other_versions = other_version_nodes(graph, closure_nodes, nodes_dir, _versioned_handles(graph, closure_nodes))
+        if rebuild_other_versions:
+            force = [*force, *(n for n in other_versions if n not in force)]
         frontier = compute_frontier(
             graph, targets, nodes_dir, chain=chain, force=force, force_descendants=force_descendants,
             retry_failed=retry_failed and not respect_attempt_cap, retry=decider(conn, graph, rules), stale_after=float(config.get("scheduler", {}).get("stale_after", 900)),
@@ -116,7 +138,7 @@ def make_plan(
         )
         planned = frontier.planned
         if not planned:
-            return PlanResult(frontier)
+            return PlanResult(frontier, other_versions=other_versions)
         features = node_features(config, conn, planned)
         previous = latest_attempts(conn, planned)
     predictions = predict_nodes(
@@ -151,7 +173,8 @@ def make_plan(
     flags = {
         "chain": chain, "force": sorted(force), "force_descendants": force_descendants, "retry_failed": retry_failed,
         "retry_policy": retry_policy, "respect_attempt_cap": respect_attempt_cap, "resource_model": resource_model, "one_node_per_group": one_node_per_group,
-        "max_nodes_per_group": max_nodes,
+        "max_nodes_per_group": max_nodes, "rebuild_other_versions": rebuild_other_versions,
+        "other_version_nodes": len(other_versions),
     }
     _write_plan(config, plan_id, plan_dir, graph, frontier, predictions, groups, arrays, selection, flags)
     with connect(registry_path(config)) as conn, transaction(conn):
@@ -161,7 +184,7 @@ def make_plan(
              ",".join(sorted({p["resource_model_id"] for p in predictions})), json.dumps(flags, sort_keys=True)),
         )
     retries = {p["node_id"]: p["prediction_reason"] for p in predictions if p["prediction_reason"].startswith("retry after")}
-    return PlanResult(frontier, plan_id, plan_dir, groups, arrays, retries)
+    return PlanResult(frontier, plan_id, plan_dir, groups, arrays, retries, other_versions)
 
 
 def _write_plan(

@@ -49,6 +49,9 @@ def _planning(p: argparse.ArgumentParser) -> None:
     p.add_argument("--resource-model", help="'latest' (default: per kind), 'none', or a model file")
     p.add_argument("--one-node-per-group", action="store_true", help="no group packing (every node its own array task)")
     p.add_argument("--max-nodes-per-group", type=int)
+    p.add_argument("--rebuild-other-versions", action="store_true",
+                   help="also rebuild done nodes whose artifact was built by another version of their tool "
+                        "(plan always lists them)")
 
 
 def add_parsers(sub: "argparse._SubParsersAction") -> None:
@@ -94,13 +97,15 @@ def _make_selection(args: argparse.Namespace) -> Selection:
 def _plan_options(args: argparse.Namespace) -> dict:
     return dict(retry_failed=args.retry_failed, retry_policy=args.retry_policy, resource_model=args.resource_model,
                 one_node_per_group=args.one_node_per_group, max_nodes_per_group=args.max_nodes_per_group,
-                force_descendants=args.force_descendants)
+                force_descendants=args.force_descendants, rebuild_other_versions=args.rebuild_other_versions)
 
 
 def _report_plan(result) -> None:
     counts = result.frontier.counts()
     if result.empty:
-        print(json.dumps({"plan": None, "nodes": counts, "message": "nothing to plan"}, sort_keys=True))
+        out = {"plan": None, "nodes": counts, "message": "nothing to plan"}
+        out.update(_versions_report(result))
+        print(json.dumps(out, sort_keys=True))
         return
     report = {
         "plan": result.plan_id, "plan_dir": str(result.plan_dir), "nodes": counts,
@@ -109,7 +114,20 @@ def _report_plan(result) -> None:
     }
     if result.retries:  # which retried nodes get more resources, and by how much
         report["retries"] = {"count": len(result.retries), "reasons": dict(sorted(result.retries.items())[:20])}
+    report.update(_versions_report(result))
     print(json.dumps(report, sort_keys=True))
+
+
+def _versions_report(result) -> dict:
+    """Done nodes built by another version of their tool: how many, which versions, a sample."""
+    if not result.other_versions:
+        return {}
+    pairs = {}
+    for old, new in result.other_versions.values():
+        pairs[f"{old} -> {new}"] = pairs.get(f"{old} -> {new}", 0) + 1
+    return {"other_version_nodes": {"count": len(result.other_versions), "versions": dict(sorted(pairs.items())),
+                                    "sample": sorted(result.other_versions)[:5],
+                                    "note": "done, but built by another tool version; --rebuild-other-versions rebuilds them"}}
 
 
 def run(args: argparse.Namespace) -> int:
