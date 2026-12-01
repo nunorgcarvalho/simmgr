@@ -20,7 +20,7 @@ from dash_client import Client  # noqa: E402
 from simmgr.dash import validate  # noqa: E402
 
 ROUTE_SCHEMA = {"summary": "summary", "tree": "tree", "study": "study", "node": "node", "attempt": "attempt",
-                "log": "log", "plans": "plans", "plan": "plan", "graph": "graph", "resources": "resources",
+                "log": "log", "plans": "plans", "plan": "plan", "plan_array": "plan_array", "graph": "graph", "resources": "resources",
                 "results": "results", "problems": "problems", "dimensions": "dimensions"}
 
 
@@ -98,7 +98,10 @@ def crawl(client: Client, max_nodes: int | None = None, max_attempts: int | None
                 if stream["available"]:
                     get(f"{base}/log", "log", {"attempt": aid, "stream": stream["stream"], "tail": 50})
         for plan in (get(f"{base}/plans", "plans") or {}).get("plans", []):
-            get(f"{base}/plan/{plan['plan_id']}", "plan")
+            detail_plan = get(f"{base}/plan/{plan['plan_id']}", "plan")
+            for wave in (detail_plan or {}).get("waves", []):
+                for array in wave["arrays"]:
+                    get(f"{base}/plan/{plan['plan_id']}/array/{array['array_id']}", "plan_array")
         if nodes:
             get(f"{base}/graph", "graph", {"where": f"ancestors-of={sorted(nodes)[0]} or node={sorted(nodes)[0]}"})
         out.setdefault("counts", {})[pid] = {"studies": len(studies), "nodes": len(nodes), "attempts": len(attempts)}

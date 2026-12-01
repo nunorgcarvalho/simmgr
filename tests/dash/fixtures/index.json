@@ -78,6 +78,10 @@
    "file": "plan.json",
    "schema": "plan.schema.json"
   },
+  "/api/p/demo/plan/plan_001/array/array_003": {
+   "file": "plan_array.json",
+   "schema": "plan_array.schema.json"
+  },
   "/api/p/demo/plan/plan_002": {
    "file": "plan_002.json",
    "schema": "plan.schema.json"

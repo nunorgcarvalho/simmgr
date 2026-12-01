@@ -125,6 +125,10 @@
     node: (pid, id) => get(P(pid) + "/node/" + encodeURIComponent(id)),
     attempt: (pid, id) => get(P(pid) + "/attempt/" + encodeURIComponent(id)),
     log: (pid, attempt, stream, tail) => get(P(pid) + "/log", { attempt, stream, tail }),
+    plans: (pid) => get(P(pid) + "/plans"),
+    plan: (pid, id) => get(P(pid) + "/plan/" + encodeURIComponent(id)),
+    planArray: (pid, id, array) => get(P(pid) + "/plan/" + encodeURIComponent(id) + "/array/" + encodeURIComponent(array)),
+    queue: () => get("/api/queue", {}, { fresh: true }), // Slurm's state: always asked again (the server rate-limits Slurm)
     changed: (since) => get("/api/changed", { since }, { fresh: true }),
     refresh: () => get("/api/refresh", {}, { fresh: true }),
   };

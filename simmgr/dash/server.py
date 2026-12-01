@@ -206,6 +206,10 @@ def create_app(projects: Projects, token: str | None = None, slurm: SlurmWatch |
     def api_plan(request: Request, pid: str, plan_id: str):
         return project_route(lambda p, v: detail.plan(p, v, plan_id, slurm))(request, pid)
 
+    @app.get("/api/p/{pid}/plan/{plan_id}/array/{array_id}")
+    def api_plan_array(request: Request, pid: str, plan_id: str, array_id: str):
+        return project_route(lambda p, v: detail.plan_array(p, v, plan_id, array_id, slurm))(request, pid)
+
     @app.get("/api/p/{pid}/graph")
     def api_graph(request: Request, pid: str, where: str | None = None, limit: int = detail.GRAPH_LIMIT):
         return project_route(lambda p, v: detail.graph(p, v, where, min(limit, detail.GRAPH_LIMIT)))(request, pid)

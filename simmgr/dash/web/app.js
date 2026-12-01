@@ -61,11 +61,13 @@
       node: q.get("node") || null,
       attempt: q.get("attempt") || null,
       log: q.get("log") || null,
+      rest: [], // path segments after the page, for example #/p/<pid>/plans/<plan>/<array>
     };
     if (seg[0] === "p" && seg[1]) {
       a.view = "project";
       a.pid = seg[1];
       a.page = seg[2] || "tree";
+      a.rest = seg.slice(3);
     } else if (seg[0] && seg[0] !== "projects") {
       a.view = "projects";
       a.page = seg[0]; // problems or queue across projects
@@ -77,7 +79,7 @@
     let p = "#/";
     if (a.view === "project" && a.pid) {
       p += "p/" + encodeURIComponent(a.pid);
-      if (a.page && a.page !== "tree") p += "/" + a.page;
+      if (a.page && a.page !== "tree") p += "/" + a.page + (a.rest || []).map((x) => "/" + encodeURIComponent(x)).join("");
     } else if (a.page && a.page !== "tree") p += a.page;
     const q = new URLSearchParams();
     if (a.view === "project") {
@@ -167,7 +169,11 @@
       const base = { view: "project", pid: a.pid, page: "tree", by: a.by, unit: a.unit, where: a.where, quick: a.quick, sort: a.sort };
       link("Projects", { view: "projects", page: "tree" }, "root");
       link(title, base, "project");
-      if (a.page !== "tree") link(a.page[0].toUpperCase() + a.page.slice(1), Object.assign({}, base, { page: a.page }), "page");
+      if (a.page !== "tree") {
+        const rest = a.rest || [];
+        link(a.page[0].toUpperCase() + a.page.slice(1), Object.assign({}, base, { page: a.page }), "page");
+        rest.forEach((r, i) => link(r, Object.assign({}, base, { page: a.page, rest: rest.slice(0, i + 1) }), "rest" + i));
+      }
       else {
         (a.path || []).forEach((k, i) =>
           link(P.keyText(k), Object.assign({}, base, { path: a.path.slice(0, i + 1) }), "path" + i, (a.by || [])[i])

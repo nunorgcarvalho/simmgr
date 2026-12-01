@@ -258,7 +258,7 @@ async function main() {
   const errors = [];
   await fixtureChecks(browser, base, requests, errors);
   await step("network", async () => {
-    const own = new Set(["/", "/index.html", "/style.css", "/diagnostics.css", "/data.js", "/parts.js", "/app.js", "/tree.js", "/node.js", "/diagnostics.js",
+    const own = new Set(["/", "/index.html", "/style.css", "/diagnostics.css", "/plans.css", "/plans.js", "/queue.js", "/data.js", "/parts.js", "/app.js", "/tree.js", "/node.js", "/diagnostics.js",
       "/vendor/preact.umd.js", "/vendor/preact-hooks.umd.js", "/vendor/htm.umd.js"]);
     const bad = requests.filter((u) => {
       if (u.startsWith("data:")) return false;
