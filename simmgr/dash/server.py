@@ -238,8 +238,20 @@ def create_app(projects: Projects, token: str | None = None, slurm: SlurmWatch |
 
 def serve(projects: Projects, host: str = "127.0.0.1", port: int = 8765, token: str | None = None) -> None:
     """Run the server (blocking) and print the address with its token."""
+    import socket
+
     import uvicorn
 
+    with socket.socket() as probe:  # say plainly when the port is taken, before uvicorn does
+        try:
+            probe.bind((host, port))
+        except OSError as exc:
+            raise SystemExit(f"simmgr dashboard: cannot listen on {host}:{port} ({exc.strerror}); "
+                             f"choose another port with --port") from None
     app = create_app(projects, token)
     print(f"simmgr dashboard: http://{host}:{port}/?token={app.state.token}", flush=True)
+    print(f"  {len(projects.by_id)} project(s): " + (", ".join(projects.by_id) or "none") + ". "
+          f"From a laptop: forward port {port} in VS Code's Ports panel, then open "
+          f"http://localhost:{port}/?token=... (the forwarded address, with this token). Stop with Ctrl-C.",
+          flush=True)
     uvicorn.run(app, host=host, port=port, log_level="warning")

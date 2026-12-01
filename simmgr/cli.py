@@ -63,11 +63,18 @@ def main(argv: list[str] | None = None) -> int:
     export.add_argument("--output-dir")
     export.add_argument("--tables", nargs="*")
 
-    dashboard = sub.add_parser("dashboard")
-    _project_args(dashboard)
-    dashboard.add_argument("--host", default="127.0.0.1")
-    dashboard.add_argument("--port", type=int, default=8000)
-    dashboard.add_argument("--launch-browser", action="store_true")
+    from .dash import cli as dash_cli
+
+    dashboard = sub.add_parser("dashboard", help="the dashboard: serve it, export it, snapshot a project, add a project",
+                               description=dash_cli.__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    dash_cli.add_arguments(dashboard)
+
+    # The dashboard before schema 3's redesign, kept until the new one is accepted (design S4).
+    old_dashboard = sub.add_parser("dashboard-old", help="the previous dashboard (to be removed)")
+    _project_args(old_dashboard)
+    old_dashboard.add_argument("--host", default="127.0.0.1")
+    old_dashboard.add_argument("--port", type=int, default=8000)
+    old_dashboard.add_argument("--launch-browser", action="store_true")
 
     from . import scheduler_cli, sheet_cli
 
@@ -118,6 +125,8 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == "export-registry":
         print(export_registry(args.project_config, args.output_dir, args.tables, args.global_config))
     elif args.command == "dashboard":
+        return dash_cli.run(args)
+    elif args.command == "dashboard-old":
         from .dashboard import launch_dashboard
 
         launch_dashboard(args.project_config, args.global_config, args.host, args.port, args.launch_browser)
