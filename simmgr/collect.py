@@ -280,18 +280,27 @@ ASSESSMENT_COLUMNS = [
     "node_id", "kind", "attempt_id", "status", "resource_model_id", "predicted_time_minutes",
     "observed_time_minutes", "time_prediction_ratio", "allocated_time_minutes", "time_vs_allocation",
     "predicted_ram_gb", "observed_max_rss_gb", "max_rss_source", "ram_prediction_ratio", "allocated_ram_gb",
-    "ram_vs_allocation", "resource_limit_status", "verdict",
+    "ram_vs_allocation", "resource_limit_status", "verdict", "row_type", "group_id", "group_size",
 ]
 TIGHT, LOOSE = 0.9, 0.25  # use above TIGHT of the allocation: tight; below LOOSE on every known axis: over-allocated
 
 
 def write_resource_assessment(config: dict[str, Any], plan_id: str) -> Path | None:
-    """Compare predictions with what happened, per attempt of a plan: ``resource_assessment.tsv``.
+    """Compare predictions with what happened: ``resource_assessment.tsv`` of a plan.
+
+    A Slurm task runs one *group* of nodes and the allocation (time, memory) is the group's, so
+    allocations are judged only where they apply. A node alone in its task has one ``node`` row,
+    judged against its allocation. A group of several nodes has one ``group`` row (``node_id`` is
+    the group id, ``kind`` is ``group``): the group's allocation against the sum of its members'
+    elapsed times and the largest member peak, and a ``node`` row per member that carries the
+    member's own figures and predictions but no allocation; its verdict is ``oom``/``timeout``
+    for those failures and ``in_group`` otherwise (the group row is the verdict that counts).
 
     ``verdict`` is ``oom``/``timeout`` for those failures, else ``ram_tight``/``time_tight``
     when an observed figure is above 90% of its allocation, ``over_allocated`` when every known
-    figure is below 25%, ``unknown`` when nothing was observed, and ``ok``. Memory ratios exist
-    only where sacct gave a figure for the attempt alone (single-node groups).
+    figure is below 25%, ``unknown`` when nothing was observed, and ``ok``. Memory comes from the
+    worker's own measurement of the node, else from sacct when the task was long enough to be
+    sampled (a lone node's figure, or a group's peak, which is an upper bound for each member).
     """
     plan_dir = configured_path(config, "plans_dir") / plan_id
     predictions_path = plan_dir / "resource_predictions.tsv"
@@ -304,29 +313,86 @@ def write_resource_assessment(config: dict[str, Any], plan_id: str) -> Path | No
             "SELECT a.*, n.kind AS kind FROM attempts a JOIN nodes n ON n.id = a.node_id WHERE a.plan_id = ? ORDER BY a.node_id, a.attempt",
             (plan_id,),
         )
+    members: dict[str, list[dict[str, Any]]] = {}
+    for attempt in attempts:
+        if attempt["group_id"]:
+            members.setdefault(attempt["group_id"], []).append(attempt)
     out = []
     for attempt in attempts:
-        prediction = predictions.get(attempt["node_id"], {})
-        minutes = attempt["elapsed_seconds"] / 60.0 if attempt["elapsed_seconds"] is not None else None
-        rss = attempt["max_rss_gb"]
-        time_use = _ratio(minutes, attempt["allocated_time_minutes"])
-        ram_use = _ratio(rss, attempt["allocated_ram_gb"])
-        out.append({
-            "node_id": attempt["node_id"], "kind": attempt["kind"], "attempt_id": attempt["attempt_id"], "status": attempt["status"],
-            "resource_model_id": prediction.get("resource_model_id", ""),
-            "predicted_time_minutes": prediction.get("predicted_time_minutes", ""),
-            "observed_time_minutes": _fmt(minutes),
-            "time_prediction_ratio": _fmt(_ratio(minutes, _float(prediction.get("predicted_time_minutes")))),
-            "allocated_time_minutes": attempt["allocated_time_minutes"], "time_vs_allocation": _fmt(time_use),
-            "predicted_ram_gb": prediction.get("predicted_ram_gb", ""),
-            "observed_max_rss_gb": _fmt(rss), "max_rss_source": attempt["max_rss_source"] or "",
-            "ram_prediction_ratio": _fmt(_ratio(rss, _float(prediction.get("predicted_ram_gb")))),
-            "allocated_ram_gb": attempt["allocated_ram_gb"], "ram_vs_allocation": _fmt(ram_use),
-            "resource_limit_status": prediction.get("resource_limit_status", ""),
-            "verdict": _verdict(attempt["status"], time_use, ram_use),
-        })
+        group = members.get(attempt["group_id"] or "", [])
+        out.append(_assessment_row(attempt, predictions.get(attempt["node_id"], {}), grouped=len(group) > 1,
+                                   group_id=attempt["group_id"] or "", group_size=len(group)))
+    for group_id, group in sorted(members.items()):
+        if len(group) > 1:
+            out.append(_group_row(group_id, group, predictions))
     write_tsv(plan_dir / "resource_assessment.tsv", out, ASSESSMENT_COLUMNS)
     return plan_dir / "resource_assessment.tsv"
+
+
+def _assessment_row(attempt: Mapping[str, Any], prediction: Mapping[str, Any], *, grouped: bool, group_id: str, group_size: int) -> dict[str, Any]:
+    minutes = attempt["elapsed_seconds"] / 60.0 if attempt["elapsed_seconds"] is not None else None
+    rss = attempt["max_rss_gb"]
+    time_use = None if grouped else _ratio(minutes, attempt["allocated_time_minutes"])
+    ram_use = None if grouped else _ratio(rss, attempt["allocated_ram_gb"])
+    verdict = _verdict(attempt["status"], time_use, ram_use)
+    if grouped and verdict == "unknown":
+        verdict = "in_group"
+    return {
+        "node_id": attempt["node_id"], "kind": attempt["kind"], "attempt_id": attempt["attempt_id"], "status": attempt["status"],
+        "resource_model_id": prediction.get("resource_model_id", ""),
+        "predicted_time_minutes": prediction.get("predicted_time_minutes", ""),
+        "observed_time_minutes": _fmt(minutes),
+        "time_prediction_ratio": _fmt(_ratio(minutes, _float(prediction.get("predicted_time_minutes")))),
+        "allocated_time_minutes": "" if grouped else attempt["allocated_time_minutes"], "time_vs_allocation": _fmt(time_use),
+        "predicted_ram_gb": prediction.get("predicted_ram_gb", ""),
+        "observed_max_rss_gb": _fmt(rss), "max_rss_source": attempt["max_rss_source"] or "",
+        "ram_prediction_ratio": _fmt(_ratio(rss, _float(prediction.get("predicted_ram_gb")))),
+        "allocated_ram_gb": "" if grouped else attempt["allocated_ram_gb"], "ram_vs_allocation": _fmt(ram_use),
+        "resource_limit_status": prediction.get("resource_limit_status", ""),
+        "verdict": verdict, "row_type": "node", "group_id": group_id, "group_size": group_size,
+    }
+
+
+def _group_status(statuses: list[str]) -> str:
+    for wanted in (st.FAILED_OOM, st.FAILED_TIMEOUT):
+        if wanted in statuses:
+            return wanted
+    for status in statuses:
+        if status in st.ACTIVE:
+            return status
+    for status in statuses:
+        if status not in (st.SUCCEEDED, st.NOT_STARTED):
+            return status
+    return st.NOT_STARTED if st.NOT_STARTED in statuses else st.SUCCEEDED
+
+
+def _group_row(group_id: str, group: list[dict[str, Any]], predictions: Mapping[str, Mapping[str, str]]) -> dict[str, Any]:
+    """The assessment of one multi-node group against the group's allocation."""
+    preds = [predictions.get(a["node_id"], {}) for a in group]
+    elapsed = [a["elapsed_seconds"] for a in group if a["elapsed_seconds"] is not None]
+    minutes = sum(elapsed) / 60.0 if elapsed else None
+    held = [a for a in group if a["max_rss_gb"] is not None]
+    peak = max(held, key=lambda a: a["max_rss_gb"]) if held else None
+    rss = peak["max_rss_gb"] if peak else None
+    alloc_time = max((a["allocated_time_minutes"] for a in group if a["allocated_time_minutes"] is not None), default=None)
+    alloc_ram = max((a["allocated_ram_gb"] for a in group if a["allocated_ram_gb"] is not None), default=None)
+    status = _group_status([a["status"] for a in group])
+    time_use, ram_use = _ratio(minutes, alloc_time), _ratio(rss, alloc_ram)
+    predicted_time = [_float(p.get("predicted_time_minutes")) for p in preds]
+    predicted_ram = [_float(p.get("predicted_ram_gb")) for p in preds]
+    pred_t = sum(predicted_time) if all(v is not None for v in predicted_time) else None
+    pred_r = max((v for v in predicted_ram if v is not None), default=None)
+    return {
+        "node_id": group_id, "kind": "group", "attempt_id": "", "status": status,
+        "resource_model_id": next((p.get("resource_model_id", "") for p in preds if p.get("resource_model_id")), ""),
+        "predicted_time_minutes": _fmt(pred_t), "observed_time_minutes": _fmt(minutes),
+        "time_prediction_ratio": _fmt(_ratio(minutes, pred_t)), "allocated_time_minutes": "" if alloc_time is None else alloc_time,
+        "time_vs_allocation": _fmt(time_use), "predicted_ram_gb": _fmt(pred_r), "observed_max_rss_gb": _fmt(rss),
+        "max_rss_source": (peak["max_rss_source"] or "") if peak else "", "ram_prediction_ratio": _fmt(_ratio(rss, pred_r)),
+        "allocated_ram_gb": "" if alloc_ram is None else alloc_ram, "ram_vs_allocation": _fmt(ram_use),
+        "resource_limit_status": next((p.get("resource_limit_status", "") for p in preds if p.get("resource_limit_status")), ""),
+        "verdict": _verdict(status, time_use, ram_use), "row_type": "group", "group_id": group_id, "group_size": len(group),
+    }
 
 
 def _verdict(status: str, time_use: float | None, ram_use: float | None) -> str:

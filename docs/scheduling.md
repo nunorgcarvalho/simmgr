@@ -115,14 +115,25 @@ it was killed by a signal (exit code -9/137) or was the last node to start in it
 early ordinary failure never inherits a later node's OOM. A group whose job ended before a node
 started marks that node `not_started_due_to_group_failure`.
 
-**Memory and the assessment.** `max_rss_gb` (source `slurm`) is recorded only for an attempt
-alone in its task, because sacct reports one peak per task. Attempts that ended before sacct
-had the figure are completed by a later collect (within 48 hours; once sacct says the job is
-over without a figure the attempt is marked `unavailable` and not probed again). Each collect
-rewrites `plans/<plan>/resource_assessment.tsv` for the plans it touched: prediction versus
-observation per attempt (time and memory ratios, use of the allocation) and a `verdict`
-(`oom`, `timeout`, `ram_tight`/`time_tight` above 90% of the allocation, `over_allocated`
-below 25%, `ok`, `unknown`).
+**Memory and the assessment.** `max_rss_gb` has three sources. `worker`: the group runner resets
+the kernel's resident-set high-water mark before each node (`/proc/self/clear_refs`) and reads
+`VmHWM` after it (`simmgr/memory.py`), so every node has its own peak, recorded in its
+`group_node_finished` line (`peak_rss_gb`) and preferred by `collect`; it covers the worker
+process and the cache of loaded parents, not child processes. `slurm`: sacct's MaxRSS for a node
+alone in its task. `group_peak`: sacct's MaxRSS of the task, kept as an upper bound for each
+member of a multi-node group. sacct is consulted only when the task ran at least twice the
+accounting interval (`JobAcctGatherFrequency` from `scontrol show config`, default 30 s), since the
+sampler misses short tasks (a ten-second task reports about a megabyte). Attempts that ended before
+sacct had the figure are completed by a later collect (within 48 hours; once sacct says the job is
+over without a trusted figure the attempt is marked `unavailable` and not probed again). Each
+collect rewrites `plans/<plan>/resource_assessment.tsv` for the plans it touched: prediction
+versus observation (time and memory ratios, use of the allocation) and a `verdict` (`oom`,
+`timeout`, `ram_tight`/`time_tight` above 90% of the allocation, `over_allocated` below 25%, `ok`,
+`unknown`). The allocation belongs to the group, so a multi-node group has a `group` row
+(`row_type`, `group_id`, `group_size`; `node_id` is the group id) comparing the group's allocation
+with the sum of its members' elapsed times and their largest peak, and its members' `node` rows
+carry their own figures and predictions but no allocation (verdict `oom`/`timeout`, else
+`in_group`). A node alone in its task has one `node` row judged against its allocation.
 
 ## Retries (`simmgr/retry.py`)
 

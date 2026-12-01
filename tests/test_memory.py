@@ -81,3 +81,46 @@ def test_sacct_still_serves_old_logs_when_the_task_ran_long_enough(project: Path
     collect(config, probe=lambda x: {"slurm_state": "COMPLETED", "max_rss_gb": 2.5, "elapsed_seconds": 90}, interval=30)
     row = attempt_row(project, pops["a"].id)
     assert (row["max_rss_gb"], row["max_rss_source"]) == (2.5, "slurm")
+
+
+def test_a_group_is_assessed_against_its_own_allocation_and_members_carry_no_allocation(project: Path, tmp_path: Path, monkeypatch) -> None:
+    from simmgr.tsv import read_tsv
+
+    pops, *_ = three_levels(project, tmp_path, n_cohorts=0, n_est=0)
+    (tmp_path / "fail_b").unlink()
+    config, plan, rows = submitted(project, tmp_path, monkeypatch)  # both populations in one task
+    assert len({r["group_id"] for r in rows.values()}) == 1
+    a, b = rows[pops["a"].id], rows[pops["b"].id]
+    _finish(project, plan, rows, **{a["node_id"]: {"elapsed_seconds": 120.0, "peak_rss_gb": 1.5},
+                                    b["node_id"]: {"elapsed_seconds": 60.0, "peak_rss_gb": 3.9}})
+    collect(config, probe=lambda x: {"slurm_state": "COMPLETED", "max_rss_gb": 0.001, "elapsed_seconds": 200}, interval=30)
+    table = read_tsv(plan.plan_dir / "resource_assessment.tsv")
+    group = [r for r in table if r["row_type"] == "group"]
+    assert len(group) == 1 and group[0]["kind"] == "group" and group[0]["group_size"] == "2"
+    g = group[0]
+    alloc_t, alloc_r = float(g["allocated_time_minutes"]), float(g["allocated_ram_gb"])
+    assert g["node_id"] == a["group_id"] and abs(float(g["observed_time_minutes"]) - 3.0) < 1e-3
+    assert float(g["observed_max_rss_gb"]) == 3.9 and g["max_rss_source"] == "worker"
+    assert abs(float(g["time_vs_allocation"]) - 3.0 / alloc_t) < 1e-3 and abs(float(g["ram_vs_allocation"]) - 3.9 / alloc_r) < 1e-3
+    assert g["verdict"] == ("ram_tight" if 3.9 / alloc_r > 0.9 else "ok" if 3.9 / alloc_r >= 0.25 else "over_allocated")
+    members = {r["node_id"]: r for r in table if r["row_type"] == "node"}
+    assert set(members) == {a["node_id"], b["node_id"]}
+    for r in members.values():
+        assert r["allocated_time_minutes"] == "" and r["allocated_ram_gb"] == "" and r["verdict"] == "in_group"
+        assert r["group_id"] == g["group_id"] and r["group_size"] == "2"
+    assert float(members[a["node_id"]]["observed_max_rss_gb"]) == 1.5 and members[b["node_id"]]["max_rss_source"] == "worker"
+
+
+def test_group_members_without_their_own_figure_get_the_group_peak_as_an_upper_bound(project: Path, tmp_path: Path, monkeypatch) -> None:
+    from simmgr.tsv import read_tsv
+
+    pops, *_ = three_levels(project, tmp_path, n_cohorts=0, n_est=0)
+    (tmp_path / "fail_b").unlink()
+    config, plan, rows = submitted(project, tmp_path, monkeypatch)
+    _finish(project, plan, rows)
+    collect(config, probe=lambda x: {"slurm_state": "COMPLETED", "max_rss_gb": 2.0, "elapsed_seconds": 200}, interval=30)
+    for n in "ab":
+        row = attempt_row(project, pops[n].id)
+        assert (row["max_rss_gb"], row["max_rss_source"]) == (2.0, "group_peak")
+    g = next(r for r in read_tsv(plan.plan_dir / "resource_assessment.tsv") if r["row_type"] == "group")
+    assert g["observed_max_rss_gb"] == "2.0000" and g["max_rss_source"] == "group_peak"
