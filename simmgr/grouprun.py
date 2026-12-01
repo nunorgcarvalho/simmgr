@@ -1,0 +1,92 @@
+"""The group runner: run a list of nodes in one process with a cache of loaded parents.
+
+Nodes are ordered so that a node follows any parent that is also in the group, and, within
+that constraint, so that nodes with the same main parent are adjacent (affinity); the cache of
+loaded parents (:class:`simmgr.noderun.ParentCache`) then loads each parent once for all the
+light nodes that use it. The main parent of a node is its parent under the first input name
+in sorted order. A failed node does not stop the group: its descendants in the group are
+reported ``blocked`` (their parent has no artifact) and the rest run.
+
+Events of every node go to the node's own log; the group's start, finish and per-node results
+also go to ``group_log`` when given.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Sequence
+
+from .claims import DEFAULT_HEARTBEAT_INTERVAL, DEFAULT_STALE_AFTER
+from .events import json_safe
+from .identity import Node
+from .logging_utils import append_jsonl
+from .nodestore import read_node
+from .noderun import NodeOutcome, ParentCache, run_node
+from .tool import ToolHandle
+
+
+@dataclass
+class GroupResult:
+    outcomes: list[NodeOutcome]
+    cache_hits: int
+    cache_loads: int
+
+    @property
+    def ok(self) -> bool:
+        return all(o.ok for o in self.outcomes)
+
+    def counts(self) -> dict[str, int]:
+        out: dict[str, int] = {}
+        for item in self.outcomes:
+            out[item.outcome] = out.get(item.outcome, 0) + 1
+        return out
+
+
+def order_nodes(nodes: Sequence[Node]) -> list[Node]:
+    """Parents before children within the group, then grouped by main parent, then by id."""
+    by_id = {n.id: n for n in nodes}
+    depth: dict[str, int] = {}
+
+    def level(node: Node) -> int:
+        if node.id not in depth:
+            depth[node.id] = 0  # cycles cannot occur (ids are content hashes); this only guards recursion
+            parents = [by_id[p] for p in node.inputs.values() if p in by_id]
+            depth[node.id] = 1 + max((level(p) for p in parents), default=-1)
+        return depth[node.id]
+
+    def main_parent(node: Node) -> str:
+        return node.inputs[min(node.inputs)] if node.inputs else ""
+
+    return sorted(by_id.values(), key=lambda n: (level(n), main_parent(n), n.id))
+
+
+def run_group(
+    nodes_dir: str | Path,
+    node_ids: Sequence[str],
+    tool: ToolHandle,
+    *,
+    cache_size: int = 2,
+    force: bool = False,
+    stale_after: float = DEFAULT_STALE_AFTER,
+    heartbeat_interval: float = DEFAULT_HEARTBEAT_INTERVAL,
+    group_log: str | Path | None = None,
+    verify: str = "size",
+) -> GroupResult:
+    nodes = order_nodes([read_node(nodes_dir, nid) for nid in dict.fromkeys(node_ids)])
+    cache = ParentCache(cache_size)
+
+    def log(event: str, **fields: Any) -> None:
+        if group_log is not None:
+            append_jsonl(group_log, {"event": event, **{k: json_safe(v) for k, v in fields.items()}})
+
+    log("group_started", nodes=[n.id for n in nodes])
+    outcomes = []
+    for node in nodes:
+        outcome = run_node(nodes_dir, node.id, tool, cache=cache, force=force, stale_after=stale_after,
+                           heartbeat_interval=heartbeat_interval, verify=verify)
+        outcomes.append(outcome)
+        log("group_node_finished", **outcome.as_dict())
+    result = GroupResult(outcomes, cache.hits, cache.loads)
+    log("group_finished", counts=result.counts(), cache_hits=cache.hits, cache_loads=cache.loads)
+    return result
