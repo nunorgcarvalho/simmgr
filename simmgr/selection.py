@@ -22,6 +22,7 @@ is quoted. Fields:
 ``verdict``                the resource assessment of that attempt (``oom``, ``ram_tight``,
                            ``over_allocated``, ...), from the plan's ``resource_assessment.tsv``
 ``node``                   a node by a prefix of its id
+``study``                  a study by a prefix of its id (the dashboard's tree and panels use it)
 ``descendants-of``         every node that depends on the given node, transitively
 ``ancestors-of``           every node the given node depends on, transitively
 =========================  ============================================================
@@ -326,7 +327,8 @@ def _text_value(text: str) -> str:
 
 def _predicate(term: Term, ctx: _Context) -> Callable[[Pair], bool]:
     f, op, raw = term.field, term.op, term.value
-    if f in ("kind", "status", "sheet", "set", "node", "descendants-of", "ancestors-of", "plan", "verdict") and op not in ("=", "!="):
+    if f in ("kind", "status", "sheet", "set", "node", "study", "descendants-of", "ancestors-of", "plan", "verdict") \
+            and op not in ("=", "!="):
         raise SelectionError(f"{f} supports only = and != (got {op})")
     negate = op == "!="
     if f == "kind":
@@ -340,6 +342,9 @@ def _predicate(term: Term, ctx: _Context) -> Callable[[Pair], bool]:
     elif f == "node":
         want = _text_value(raw)
         base = lambda p: p[1].startswith(want)
+    elif f == "study":
+        want = _text_value(raw)
+        base = lambda p: p[0] is not None and p[0].startswith(want)
     elif f == "sheet":
         want = _text_value(raw)
 

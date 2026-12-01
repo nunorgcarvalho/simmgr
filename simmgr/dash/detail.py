@@ -103,7 +103,7 @@ def study(project: "Project", view: "View", study_id: str) -> dict[str, Any]:
         "nodes": nodes, "edges": edges, "records": {"n_records": n_records, "n_errors": n_errors},
         "commands": [{"label": "List this study's nodes",
                       "command": select_command(project.config_path, f"study={study_id}"),
-                      "note": "study= is a dashboard filter field; simmgr select may not know it yet"}],
+                      "note": None}],
     }
 
 

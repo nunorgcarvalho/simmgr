@@ -113,3 +113,16 @@ def test_registry_labels_match_by_node_and_sheet(built) -> None:
         found = registry_labels(conn, rows)
         users = {r["study_id"] for r in conn.execute("SELECT study_id FROM study_nodes WHERE node_id = ?", (node,))}
     assert problems == [] and set(found) == users and all(v == {"touched": [True]} for v in found.values())
+
+
+def test_study_term(built) -> None:
+    """``study=<prefix>`` selects the nodes of one study, as the dashboard's filter does."""
+    proj, exp = built
+    study = exp.studies[0]
+    with proj.conn() as conn:
+        rows = conn.execute("SELECT DISTINCT node_id FROM study_nodes WHERE study_id = ?", (study.study_id,)).fetchall()
+        want = sorted(r[0] for r in rows)
+        assert sorted(select_nodes(conn, f"study={study.study_id[:10]}")) == want
+        assert select_nodes(conn, "study=zzzz") == []
+        with pytest.raises(SelectionError, match="only = and !="):
+            select_nodes(conn, "study>abc")
