@@ -7,10 +7,11 @@ from pathlib import Path
 from typing import Any
 
 from .canonical import parse_params_json
-from .config import load_project_config, registry_path
+from .canonical import canonical_json
+from .config import configured_path, load_project_config, registry_path
 from . import status as st
-from .flat import flat_run_rows
-from .registry import connect
+from .nodestore import read_spec
+from .registry import connect, rows
 from .tsv import write_tsv
 
 OPS = {
@@ -22,7 +23,7 @@ OPS = {
     "<": operator.lt,
 }
 
-QUERY_RE = re.compile(r"^\s*([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)?)\s*(==|!=|>=|<=|>|<)\s*(.+?)\s*$")
+QUERY_RE = re.compile(r"^\s*([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)\s*(==|!=|>=|<=|>|<)\s*(.+?)\s*$")
 
 
 def query_runs(
@@ -34,7 +35,7 @@ def query_runs(
 ) -> list[dict[str, Any]]:
     config = load_project_config(project_config, global_config)
     with connect(registry_path(config)) as conn:
-        data = flat_run_rows(conn, config)
+        data = node_rows(conn, config)
     status = effective_status(status)
     if status:
         data = [r for r in data if status_matches(r["status"], status)]
@@ -42,6 +43,21 @@ def query_runs(
         data = [r for r in data if _matches(r, where)]
     if output:
         write_tsv(output, data, list(data[0].keys()) if data else ["node_id"])
+    return data
+
+
+def node_rows(conn, config: dict[str, Any]) -> list[dict[str, Any]]:
+    """One dict per node: id as ``node_id``, kind, tool, status, attempt roll-up and its spec as ``params_json``."""
+    data = rows(
+        conn,
+        """
+        SELECT n.id AS node_id, n.kind, n.tool, n.status, n.attempt_count, n.best_attempt_id, n.first_seen_at, n.updated_at
+        FROM nodes n ORDER BY n.id
+        """,
+    )
+    nodes_dir = configured_path(config, "nodes_dir")
+    for item in data:
+        item["params_json"] = canonical_json(read_spec(nodes_dir, item["node_id"]))
     return data
 
 
@@ -70,6 +86,8 @@ def _matches(row: dict[str, Any], expr: str) -> bool:
         raise ValueError(f"Unsupported query expression: {expr}")
     key, op, raw_value = match.groups()
     actual = _lookup(row, key)
+    if actual is None and op not in {"==", "!="}:
+        return False  # a path the row does not have never satisfies an ordering
     expected = _coerce(raw_value, actual)
     if key == "status" and op in {"==", "!="} and expected in st.GROUPS:
         matched = status_matches(str(actual), str(expected))
@@ -79,8 +97,10 @@ def _matches(row: dict[str, Any], expr: str) -> bool:
 
 def _lookup(row: dict[str, Any], key: str) -> Any:
     if key.startswith("params."):
-        params = parse_params_json(row["params_json"])
-        return params.get(key.split(".", 1)[1])
+        value: Any = parse_params_json(row["params_json"])
+        for part in key.split(".")[1:]:
+            value = value.get(part) if isinstance(value, dict) else None
+        return value
     return row.get(key)
 
 

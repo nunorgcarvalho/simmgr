@@ -134,14 +134,21 @@ def run_node(
     heartbeat_interval: float = DEFAULT_HEARTBEAT_INTERVAL,
     sink: EventSink | None = None,
     verify: str = "size",
+    context: Mapping[str, Any] | None = None,
 ) -> NodeOutcome:
-    """Bring one node to a complete artifact, exactly once across all processes."""
+    """Bring one node to a complete artifact, exactly once across all processes.
+
+    ``context`` (for example the attempt, plan and group ids of a scheduled run) is added to
+    every event this call writes, so the node's log can be joined to its attempt.
+    """
     node = read_node(nodes_dir, node_id)
     info = tool.kind(node.kind)  # raises for a kind the tool does not declare
     cache = cache if cache is not None else ParentCache(0)
 
+    extra = dict(context or {})
+
     def emit(name: str, /, **fields: Any) -> None:
-        node_event(nodes_dir, node.id, node.kind, name, sink, **fields)
+        node_event(nodes_dir, node.id, node.kind, name, sink, **{**extra, **fields})
 
     def done(outcome: str, **kw: Any) -> NodeOutcome:
         return NodeOutcome(node.id, outcome, node.kind, **kw)

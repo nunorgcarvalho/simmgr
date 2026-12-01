@@ -1,22 +1,41 @@
+"""Resource prediction for nodes: per-kind defaults, an optional learned model, retry multipliers.
+
+This is the seam the scheduler calls (:func:`predict_nodes`) and that S5 (one resource model
+per kind, retry policies) extends. A node's numeric features come from the tool's
+``features(kind, spec)`` when the tool has it, else from the numeric leaves of its spec
+(dotted paths, see :func:`spec_features`).
+
+Configuration (``resources`` in the project config)::
+
+    resources:
+      default_time_minutes: 10      # fallbacks for any kind
+      default_ram_gb: 2
+      kinds:                        # optional per-kind fallbacks
+        population: {time_minutes: 120, ram_gb: 16, cpus: 4}
+      model: {numeric_parameters: [...], include_log_terms: true, ...}   # learn-resources features
+
+A learned model file records the ``kind`` it was trained on and is used only for that kind.
+"""
+
 from __future__ import annotations
 
 import json
 import math
+import sqlite3
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable, Mapping
 
 import numpy as np
 from scipy.optimize import minimize
 from scipy.special import log_ndtr
 
 from . import status as st
-from .canonical import parse_params_json
-from .flat import attach_params
-from .config import configured_path, load_project_config, project_path, registry_path, state_path
-from .mini_yaml import load_yaml
+from .config import configured_path, load_project_config, registry_path, state_path
+from .nodestore import read_spec
 from .registry import connect, rows
 from .state import next_number
 from .time_utils import utc_now
+from .tool import ToolError, resolve_tool
 
 
 def round_ram_gb(value: float, min_ram_gb: float = 1.0) -> int:
@@ -38,41 +57,88 @@ def round_time_minutes(value: float, min_time_minutes: int = 5) -> int:
     return int(math.ceil(value / 60.0) * 60)
 
 
-def latest_resource_model(config: dict[str, Any]) -> Path | None:
+def latest_resource_model(config: dict[str, Any], kind: str | None = None) -> Path | None:
+    """The newest model file trained on ``kind`` (any model when ``kind`` is None)."""
     models = sorted(configured_path(config, "resource_models_dir").glob("resource_model_*.json"))
+    if kind is not None:
+        models = [m for m in models if json.loads(m.read_text(encoding="utf-8")).get("kind") == kind]
     return models[-1] if models else None
 
 
-def learn_resources(project_config: str | Path | None = None, global_config: str | Path | None = None) -> Path:
+def spec_features(spec: Mapping[str, Any], prefix: str = "") -> dict[str, float]:
+    """Numeric leaves of a spec as ``{dotted.path: value}`` (booleans excluded, lists indexed)."""
+    out: dict[str, float] = {}
+    items = spec.items() if isinstance(spec, Mapping) else enumerate(spec)
+    for key, value in items:
+        name = f"{prefix}{key}" if not isinstance(key, int) else f"{prefix.rstrip('.')}[{key}]"
+        if isinstance(value, bool):
+            continue
+        if isinstance(value, (int, float)):
+            out[name] = float(value)
+        elif isinstance(value, (Mapping, list)):
+            out.update(spec_features(value, name + "."))
+    return out
+
+
+def node_features(config: dict[str, Any], conn: sqlite3.Connection, node_ids: Iterable[str]) -> dict[str, dict[str, Any]]:
+    """``{node_id: {"kind": ..., "features": {...}}}``, features from the tool or the spec."""
+    nodes_dir = configured_path(config, "nodes_dir")
+    tools: dict[str, Any] = {}
+    out: dict[str, dict[str, Any]] = {}
+    for node_id in dict.fromkeys(node_ids):
+        record = conn.execute("SELECT kind, tool FROM nodes WHERE id = ?", (node_id,)).fetchone()
+        if record is None:
+            raise KeyError(f"node {node_id} is not registered")
+        kind, reference = record["kind"], record["tool"]
+        if reference not in tools:
+            try:
+                tools[reference] = resolve_tool(reference)
+            except (ImportError, ToolError):
+                tools[reference] = None
+        spec = read_spec(nodes_dir, node_id)
+        handle = tools[reference]
+        features = handle.features(kind, spec) if handle is not None and handle.has_features else spec_features(spec)
+        out[node_id] = {"kind": kind, "features": features}
+    return out
+
+
+def _feature_config(config: dict[str, Any]) -> dict[str, Any]:
+    """Feature options of the learned models (``resources.model``; empty: every numeric feature)."""
+    return dict(config.get("resources", {}).get("model") or {})
+
+
+def learn_resources(
+    project_config: str | Path | None = None, global_config: str | Path | None = None, kind: str | None = None
+) -> Path:
+    """Fit the runtime and memory models on finished attempts of one kind (all kinds if None)."""
     config = load_project_config(project_config, global_config)
-    spec = load_yaml(project_path(config, config["paths"]["simulation_spec"]))
-    feature_cfg = spec.get("resource_model", {})
+    feature_cfg = _feature_config(config)
+    kind_clause = "AND n.kind = ?" if kind else ""
+    params = (kind,) if kind else ()
     with connect(registry_path(config)) as conn:
         runtime_data = rows(
             conn,
-            """
-            SELECT a.node_id, a.elapsed_seconds
-            FROM attempts a
-            WHERE a.status = 'succeeded' AND a.elapsed_seconds IS NOT NULL
+            f"""
+            SELECT a.node_id, a.elapsed_seconds FROM attempts a JOIN nodes n ON n.id = a.node_id
+            WHERE a.status = 'succeeded' AND a.elapsed_seconds IS NOT NULL {kind_clause}
             """,
+            params,
         )
         memory_data = rows(
             conn,
-            """
+            f"""
             SELECT a.node_id, a.status, a.allocated_ram_gb, a.max_rss_gb, a.max_rss_source
-            FROM attempts a
-            WHERE a.allocated_ram_gb IS NOT NULL
-              AND (
-                (a.status = 'succeeded')
-                OR (a.status = 'failed_oom')
-              )
+            FROM attempts a JOIN nodes n ON n.id = a.node_id
+            WHERE a.allocated_ram_gb IS NOT NULL AND a.status IN ('succeeded', 'failed_oom') {kind_clause}
             """,
+            params,
         )
-    attach_params(config, runtime_data)
-    attach_params(config, memory_data)
+        features = node_features(config, conn, [r["node_id"] for r in runtime_data + memory_data])
+    for item in runtime_data + memory_data:
+        item["params"] = features[item["node_id"]]["features"]
     if len(runtime_data) < 2:
         raise SystemExit("Need at least two successful attempts with elapsed_seconds to learn resources")
-    feature_names, matrix = _feature_matrix([parse_params_json(r["params_json"]) for r in runtime_data], feature_cfg)
+    feature_names, matrix = _feature_matrix([r["params"] for r in runtime_data], feature_cfg)
     x_scaled, scaling = _standardize_matrix(matrix, feature_names)
     x = np.column_stack([np.ones(len(x_scaled)), x_scaled])
     runtime_y = np.log(np.maximum([float(r["elapsed_seconds"]) for r in runtime_data], 1e-6))
@@ -84,6 +150,7 @@ def learn_resources(project_config: str | Path | None = None, global_config: str
     coef_names = ["intercept"] + feature_names
     model = {
         "resource_model_id": model_id,
+        "kind": kind,
         "created_at": utc_now(),
         "model_type": "log_linear_regression",
         "training_attempt_count": len(runtime_data),
@@ -118,45 +185,68 @@ def learn_resources(project_config: str | Path | None = None, global_config: str
             "observation_counts": memory_fit["observation_counts"],
         }
     out = configured_path(config, "resource_models_dir") / f"{model_id}.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(model, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return out
 
 
-def predict_for_runs(config: dict[str, Any], run_rows: list[dict[str, Any]], resource_model: str | Path | None, retry_policy: str | None) -> list[dict[str, Any]]:
+def predict_nodes(
+    config: dict[str, Any],
+    items: Iterable[Mapping[str, Any]],
+    resource_model: str | Path | None = None,
+    retry_policy: str | None = None,
+    latest_attempts: Mapping[str, Mapping[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
+    """One prediction row per item (``node_id``, ``kind``, ``features``).
+
+    ``resource_model``: ``None`` or ``"latest"`` uses the newest model trained on the node's
+    kind, if any; ``"none"`` uses only the per-kind fallbacks; a path uses that model for every
+    kind. ``retry_policy`` ``oom``/``timeout`` multiplies the previous attempt's allocation.
+    """
     resources = config["resources"]
-    model_path = None
-    model = None
-    if resource_model and resource_model != "none":
-        model_path = latest_resource_model(config) if resource_model == "latest" else Path(resource_model)
-    elif resource_model is None:
-        model_path = latest_resource_model(config)
-    if model_path and model_path.exists():
-        model = json.loads(model_path.read_text(encoding="utf-8"))
+    per_kind = resources.get("kinds") or {}
+    latest_attempts = latest_attempts or {}
+    models: dict[str | None, Any] = {}
+
+    def model_for(kind: str) -> Any:
+        key = kind if resource_model in (None, "latest") else None
+        if key not in models:
+            path = None
+            if resource_model in (None, "latest"):
+                path = latest_resource_model(config, kind)
+            elif resource_model != "none":
+                path = Path(resource_model)
+            models[key] = json.loads(path.read_text(encoding="utf-8")) if path and path.exists() else None
+        return models[key]
+
     predictions = []
-    latest_attempts = _latest_attempts(config, [r["node_id"] for r in run_rows])
-    for run in run_rows:
-        params = parse_params_json(run["params_json"])
+    for item in items:
+        kind = item["kind"]
+        defaults = per_kind.get(kind) or {}
+        cpus = int(defaults.get("cpus", config.get("slurm", {}).get("cpus_per_task", 1)))
+        model = model_for(kind)
         if model:
-            predicted_seconds, predicted_ram = _predict_from_model(model, params)
+            predicted_seconds, predicted_ram = _predict_from_model(model, dict(item.get("features") or {}))
             predicted_time = predicted_seconds / 60.0
             reason = "learned model"
             model_id = model["resource_model_id"]
             if predicted_ram is None:
-                predicted_ram = float(resources["default_ram_gb"])
+                predicted_ram = float(defaults.get("ram_gb", resources["default_ram_gb"]))
                 reason = "learned runtime, fallback memory"
         else:
-            predicted_time = float(resources["default_time_minutes"])
-            predicted_ram = float(resources["default_ram_gb"])
-            reason = "fallback"
+            predicted_time = float(defaults.get("time_minutes", resources["default_time_minutes"]))
+            predicted_ram = float(defaults.get("ram_gb", resources["default_ram_gb"]))
+            reason = "kind fallback" if defaults else "fallback"
             model_id = "fallback"
-        latest = latest_attempts.get(run["node_id"])
+        latest = latest_attempts.get(item["node_id"])
         if retry_policy == "oom" and latest and latest.get("allocated_ram_gb"):
             predicted_ram = max(predicted_ram, float(latest["allocated_ram_gb"]) * float(resources["oom_retry_multiplier"]))
             reason = "retry after OOM"
         if retry_policy == "timeout" and latest and latest.get("allocated_time_minutes"):
             predicted_time = max(predicted_time, float(latest["allocated_time_minutes"]) * float(resources["timeout_retry_multiplier"]))
             reason = "retry after timeout"
-        allocated_time_raw = round_time_minutes(predicted_time * float(resources["safety_time_multiplier"]), int(resources["min_time_minutes"]))
+        need_time = predicted_time * float(resources["safety_time_multiplier"])
+        allocated_time_raw = round_time_minutes(need_time, int(resources["min_time_minutes"]))
         allocated_ram_raw = round_ram_gb(predicted_ram * float(resources["safety_ram_multiplier"]), float(resources["min_ram_gb"]))
         max_time = int(resources["max_job_time_minutes"])
         max_ram = int(resources.get("max_ram_gb", allocated_ram_raw))
@@ -165,20 +255,20 @@ def predict_for_runs(config: dict[str, Any], run_rows: list[dict[str, Any]], res
             limit_notes.append("time_capped")
         if allocated_ram_raw > max_ram:
             limit_notes.append("ram_capped")
-        allocated_time = min(allocated_time_raw, max_time)
-        allocated_ram = min(allocated_ram_raw, max_ram)
         resource_limit_status = "ok" if not limit_notes else ",".join(limit_notes)
         if limit_notes:
             reason = f"{reason}; {resource_limit_status}"
         predictions.append(
             {
-                "node_id": run["node_id"],
-                "param_set_id": run["param_set_id"],
+                "node_id": item["node_id"],
+                "kind": kind,
+                "features_json": json.dumps(dict(item.get("features") or {}), sort_keys=True),
                 "predicted_time_minutes": f"{predicted_time:.3f}",
+                "need_time_minutes": f"{min(need_time, max_time):.3f}",
                 "predicted_ram_gb": f"{predicted_ram:.3f}",
-                "allocated_time_minutes": allocated_time,
-                "allocated_ram_gb": allocated_ram,
-                "allocated_cpus": int(config["slurm"]["cpus_per_task"]),
+                "allocated_time_minutes": min(allocated_time_raw, max_time),
+                "allocated_ram_gb": min(allocated_ram_raw, max_ram),
+                "allocated_cpus": cpus,
                 "resource_model_id": model_id,
                 "prediction_reason": reason,
                 "resource_limit_status": resource_limit_status,
@@ -188,7 +278,7 @@ def predict_for_runs(config: dict[str, Any], run_rows: list[dict[str, Any]], res
 
 
 def _feature_matrix(params_list: list[dict[str, Any]], feature_cfg: dict[str, Any]) -> tuple[list[str], np.ndarray]:
-    numeric = feature_cfg.get("numeric_parameters") or sorted(k for p in params_list for k, v in p.items() if isinstance(v, (int, float)))
+    numeric = feature_cfg.get("numeric_parameters") or sorted({k for p in params_list for k, v in p.items() if isinstance(v, (int, float))})
     categorical = feature_cfg.get("categorical_parameters") or []
     names: list[str] = []
     cols: list[list[float]] = []
@@ -269,7 +359,7 @@ def _fit_ridge(x: np.ndarray, y: np.ndarray, ridge_lambda: float) -> np.ndarray:
 def _memory_observations(rows_: list[dict[str, Any]]) -> list[dict[str, Any]]:
     observations = []
     for item in rows_:
-        params = parse_params_json(item["params_json"])
+        params = item["params"]
         if item.get("max_rss_gb") is not None and item.get("max_rss_source") == "slurm":
             observations.append({"kind": "exact", "value": float(item["max_rss_gb"]), "params": params})
         elif item.get("status") == st.SUCCEEDED and item.get("allocated_ram_gb") is not None:
@@ -319,18 +409,11 @@ def _fit_censored_log_linear(x: np.ndarray, observations: list[dict[str, Any]], 
     }
 
 
-def _latest_attempts(config: dict[str, Any], run_ids: list[str]) -> dict[str, dict[str, Any]]:
-    if not run_ids:
-        return {}
-    placeholders = ",".join("?" for _ in run_ids)
-    with connect(registry_path(config)) as conn:
-        data = rows(
-            conn,
-            f"""
-            SELECT a.* FROM attempts a
-            JOIN (SELECT node_id, MAX(attempt) AS attempt FROM attempts WHERE node_id IN ({placeholders}) GROUP BY node_id) x
-            ON a.node_id = x.node_id AND a.attempt = x.attempt
-            """,
-            tuple(run_ids),
-        )
-    return {r["node_id"]: r for r in data}
+def latest_attempts(conn: sqlite3.Connection, node_ids: Iterable[str]) -> dict[str, dict[str, Any]]:
+    """The newest attempt of each node, for retry multipliers."""
+    out: dict[str, dict[str, Any]] = {}
+    for node_id in dict.fromkeys(node_ids):
+        found = conn.execute("SELECT * FROM attempts WHERE node_id = ? ORDER BY attempt DESC LIMIT 1", (node_id,)).fetchone()
+        if found is not None:
+            out[node_id] = dict(found)
+    return out

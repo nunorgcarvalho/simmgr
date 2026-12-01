@@ -2,7 +2,7 @@
 
 Every spec may carry ``log`` (a file to which each run, load and cache event appends one line,
 with O_APPEND so that concurrent processes interleave whole lines), ``sleep`` (seconds to
-work), ``fail`` (raise), ``use_load`` (load the parents through ``ctx.load``) and ``bad``
+work), ``fail`` (raise), ``fail_file`` (raise while that file exists), ``use_load`` (load the parents through ``ctx.load``) and ``bad``
 (write the reserved marker file). Kinds: ``pop`` (no parent), ``cohort`` (parent ``pop``),
 ``est`` (parent ``cohort``).
 """
@@ -46,7 +46,7 @@ class CountingTool:
         ctx.event("working", kind=kind, name="free")
         if spec.get("sleep"):
             time.sleep(spec["sleep"])
-        if spec.get("fail"):
+        if spec.get("fail") or (spec.get("fail_file") and os.path.exists(spec["fail_file"])):
             raise RuntimeError("the toy tool failed on purpose")
         if spec.get("use_load"):
             for artifact in inputs.values():

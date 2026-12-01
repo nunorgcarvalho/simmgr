@@ -3,20 +3,13 @@ from __future__ import annotations
 import argparse
 import sys
 
-from .build_manifest import build_manifest
-from .collect_status import collect_status
 from .export_registry import export_registry
-from .ingest_manifest import ingest_manifest
 from .init_project import init_project
-from .plan_jobs import plan_jobs
 from .query_runs import query_runs, should_print_status_summary, status_summary_text
 from .node_commands import run_node_command, run_node_group_command
 from .claims import DEFAULT_STALE_AFTER
 from .resources import learn_resources
-from .run_group import run_group
 from .run_local import format_summary, run_local
-from .run_one import run_one
-from .submit_jobs import submit_jobs
 from .suggest_pilot import suggest_pilot
 
 
@@ -29,13 +22,6 @@ def main(argv: list[str] | None = None) -> int:
     init.add_argument("--global-config")
     init.add_argument("--force", action="store_true")
 
-    build = sub.add_parser("build-manifest")
-    _project_args(build)
-
-    ingest = sub.add_parser("ingest-manifest")
-    _project_args(ingest)
-    ingest.add_argument("--manifest", default="latest")
-
     query = sub.add_parser("query")
     _project_args(query)
     query.add_argument("--where")
@@ -47,37 +33,11 @@ def main(argv: list[str] | None = None) -> int:
     pilot.add_argument("--n-runs", type=int, default=10)
     pilot.add_argument("--output")
     pilot.add_argument("--seed", type=int)
+    pilot.add_argument("--kind")
 
     learn = sub.add_parser("learn-resources")
     _project_args(learn)
-
-    plan = sub.add_parser("plan-jobs")
-    _project_args(plan)
-    plan.add_argument("--where")
-    plan.add_argument("--status")
-    plan.add_argument("--pilot-set")
-    plan.add_argument("--resource-model", default=None)
-    plan.add_argument("--retry-policy", choices=["oom", "timeout"])
-    plan.add_argument("--generous-resources", action="store_true")
-    plan.add_argument("--one-run-per-group", action="store_true")
-
-    submit = sub.add_parser("submit-jobs")
-    _project_args(submit)
-    submit.add_argument("--plan", default="latest")
-    submit.add_argument("--dry-run", action="store_true")
-
-    group = sub.add_parser("run-group")
-    group.add_argument("--project-config", required=True)
-    group.add_argument("--global-config")
-    group.add_argument("--plan-id", required=True)
-    group.add_argument("--group-id")
-    group.add_argument("--array-id")
-    group.add_argument("--array-task-index", type=int)
-
-    one = sub.add_parser("run-one")
-    one.add_argument("--project-config", required=True)
-    one.add_argument("--global-config")
-    one.add_argument("--attempt-id", required=True)
+    learn.add_argument("--kind", help="train on attempts of this node kind only")
 
     node = sub.add_parser("run-node", help="build one node's artifact (skips a complete node, refuses a claimed one)")
     _project_args(node)
@@ -98,11 +58,6 @@ def main(argv: list[str] | None = None) -> int:
     local.add_argument("--force", action="store_true", help="regenerate populations even if already saved")
     local.add_argument("--dry-run", action="store_true", help="plan populations + trait runs without executing")
 
-    collect = sub.add_parser("collect-status")
-    _project_args(collect)
-    collect.add_argument("--plan")
-    collect.add_argument("--attempt")
-
     export = sub.add_parser("export-registry")
     _project_args(export)
     export.add_argument("--output-dir")
@@ -114,9 +69,10 @@ def main(argv: list[str] | None = None) -> int:
     dashboard.add_argument("--port", type=int, default=8000)
     dashboard.add_argument("--launch-browser", action="store_true")
 
-    from . import sheet_cli
+    from . import scheduler_cli, sheet_cli
 
     sheet_cli.add_parser(sub)
+    scheduler_cli.add_parsers(sub)
 
     # --- results and housekeeping (select, export-results, diff-sheet, gc) ---
     from . import results_cli
@@ -128,44 +84,20 @@ def main(argv: list[str] | None = None) -> int:
         return sheet_cli.run(args)
     if args.command in results_cli.COMMANDS:
         return results_cli.run(args)
+    if args.command in scheduler_cli.COMMANDS:
+        return scheduler_cli.run(args)
     if args.command == "init":
         root = init_project(args.project_root, args.global_config, args.force)
         print(root)
-    elif args.command == "build-manifest":
-        print(build_manifest(args.project_config, args.global_config))
-    elif args.command == "ingest-manifest":
-        print(ingest_manifest(args.project_config, args.manifest, args.global_config))
     elif args.command == "query":
         data = query_runs(args.project_config, args.where, args.status, args.output, args.global_config)
         if should_print_status_summary(args.status):
             print(status_summary_text(data, "query results"))
         _print_rows(data)
     elif args.command == "suggest-pilot":
-        print(suggest_pilot(args.project_config, args.n_runs, args.output, args.seed, args.global_config))
+        print(suggest_pilot(args.project_config, args.n_runs, args.output, args.seed, args.global_config, kind=args.kind))
     elif args.command == "learn-resources":
-        print(learn_resources(args.project_config, args.global_config))
-    elif args.command == "plan-jobs":
-        print(
-            plan_jobs(
-                args.project_config,
-                args.where,
-                args.status,
-                args.pilot_set,
-                args.resource_model,
-                args.retry_policy,
-                args.generous_resources,
-                args.one_run_per_group,
-                args.global_config,
-            )
-        )
-    elif args.command == "submit-jobs":
-        out = submit_jobs(args.project_config, args.plan, args.dry_run, args.global_config)
-        if out:
-            print(out)
-    elif args.command == "run-group":
-        return run_group(args.project_config, args.plan_id, args.group_id, args.array_id, args.array_task_index, args.global_config)
-    elif args.command == "run-one":
-        return run_one(args.project_config, args.attempt_id, args.global_config)
+        print(learn_resources(args.project_config, args.global_config, kind=args.kind))
     elif args.command == "run-node":
         return run_node_command(args.project_config, args.node, args.tool, args.force, args.stale_after, args.global_config)
     elif args.command == "run-node-group":
@@ -179,8 +111,6 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == "run-local":
         summary = run_local(args.project_config, args.spec, args.force, args.dry_run, args.global_config)
         print(format_summary(summary), end="")
-    elif args.command == "collect-status":
-        print(collect_status(args.project_config, args.plan, args.attempt, args.global_config))
     elif args.command == "export-registry":
         print(export_registry(args.project_config, args.output_dir, args.tables, args.global_config))
     elif args.command == "dashboard":

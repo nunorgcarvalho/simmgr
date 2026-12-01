@@ -1,5 +1,7 @@
 # SimMgr User Manual
 
+> **Out of date.** This manual describes the flat-run pipeline (`build-manifest`, `plan-jobs`, `submit-jobs`, `collect-status`), which was removed in the node-graph rewrite. For scheduling see `docs/scheduling.md`; for sheets `docs/sheets.md`.
+
 SimMgr is a simulation orchestration layer. It does not own your scientific simulator; it owns the boring but important machinery around it: manifests, stable run IDs, a SQLite registry, Slurm plans, attempt logs, status collection, retries, resource learning, and registry exports.
 
 This manual assumes your shell's `python` command already points at the environment you want SimMgr and your simulator to use.

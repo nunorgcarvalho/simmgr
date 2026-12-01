@@ -18,12 +18,19 @@ Attempt statuses
     ``failed_unknown``                   failed and the logs do not say why
     ``not_started_due_to_group_failure`` an earlier member of the same group took the job down
     ``submission_failed``                ``sbatch`` itself failed
+    ``blocked_by_parent``                the task started but a parent had no complete artifact;
+                                         nothing ran (a chained task whose parent failed)
+    ``claimed_elsewhere``                another live process held the node's claim; nothing ran
+
+    The last two are *non-runs*: the attempt is kept as a record of the submission, but it says
+    nothing about the node, so status derivation ignores it (see below).
 
 Node statuses
     A node's status is derived (never typed) from its attempts and its parents:
 
-    ``succeeded``    some attempt succeeded
-    the latest attempt's status, if there is an attempt and none succeeded
+    ``succeeded``    some attempt succeeded, or the controller has seen the node's complete
+                     artifact (its completion marker) whatever made it
+    the latest attempt's status, if there is an attempt and none succeeded (non-runs ignored)
     ``blocked``      no attempt yet and a parent has failed or is itself blocked
     ``waiting``      no attempt yet and a parent has not succeeded yet
     ``ready``        no attempt yet and every parent has succeeded (a node without
@@ -36,6 +43,13 @@ Selection groups (names usable wherever a status is requested)
     ``active``         ``submitted`` or ``running``
     ``failed``         every ``failed_*`` status, ``not_started_due_to_group_failure``
                        and ``submission_failed``
+    ``not_run``        ``blocked_by_parent`` and ``claimed_elsewhere``
+
+Plan statuses
+    ``created``               written, not submitted
+    ``submitted``             every array was submitted
+    ``partially_submitted``   ``sbatch`` failed for an array; the arrays before it were submitted
+    ``run_locally``           executed by ``simmgr run --local``
 """
 
 from __future__ import annotations
@@ -53,6 +67,8 @@ FAILED_VALIDATION = "failed_validation"
 FAILED_UNKNOWN = "failed_unknown"
 NOT_STARTED = "not_started_due_to_group_failure"
 SUBMISSION_FAILED = "submission_failed"
+BLOCKED_BY_PARENT = "blocked_by_parent"
+CLAIMED_ELSEWHERE = "claimed_elsewhere"
 
 WAITING = "waiting"
 READY = "ready"
@@ -72,8 +88,9 @@ FAILED = frozenset(
     }
 )
 UNATTEMPTED = frozenset({WAITING, READY, BLOCKED})
+NOT_RUN = frozenset({BLOCKED_BY_PARENT, CLAIMED_ELSEWHERE})
 
-ATTEMPT_STATUSES = frozenset({SUCCEEDED}) | ACTIVE | FAILED
+ATTEMPT_STATUSES = frozenset({SUCCEEDED}) | ACTIVE | FAILED | NOT_RUN
 NODE_STATUSES = ATTEMPT_STATUSES | UNATTEMPTED
 
 ANY = "any"
@@ -85,7 +102,14 @@ GROUPS: Mapping[str, frozenset[str]] = {
     PENDING: UNATTEMPTED,
     "active": ACTIVE,
     "failed": FAILED,
+    "not_run": NOT_RUN,
 }
+
+PLAN_CREATED = "created"
+PLAN_SUBMITTED = "submitted"
+PLAN_PARTIALLY_SUBMITTED = "partially_submitted"
+PLAN_RUN_LOCALLY = "run_locally"
+PLAN_STATUSES = frozenset({PLAN_CREATED, PLAN_SUBMITTED, PLAN_PARTIALLY_SUBMITTED, PLAN_RUN_LOCALLY})
 
 
 def is_status(value: str) -> bool:
@@ -101,10 +125,13 @@ def matches(actual: str, requested: str) -> bool:
     return actual == requested
 
 
-def derive_node_status(attempt_statuses: Iterable[str], parent_statuses: Iterable[str]) -> str:
-    """The status of a node from its attempts (oldest first) and its parents' statuses."""
-    attempts = list(attempt_statuses)
-    if SUCCEEDED in attempts:
+def derive_node_status(
+    attempt_statuses: Iterable[str], parent_statuses: Iterable[str], artifact_complete: bool = False
+) -> str:
+    """The status of a node from its attempts (oldest first), its parents' statuses, and whether
+    the controller has recorded a complete artifact for it. Non-run attempts are ignored."""
+    attempts = [a for a in attempt_statuses if a not in NOT_RUN]
+    if artifact_complete or SUCCEEDED in attempts:
         return SUCCEEDED
     if attempts:
         return attempts[-1]

@@ -33,7 +33,8 @@ def plan_file(request: Request, plan_id: str, file_name: str):
 @router.get("/plans/{plan_id}/table/{table_name}")
 def plan_table(request: Request, plan_id: str, table_name: str):
     allowed = {
-        "selected_runs": "selected_runs.tsv",
+        "selected_nodes": "selected_nodes.tsv",
+        "skipped_nodes": "skipped_nodes.tsv",
         "resource_predictions": "resource_predictions.tsv",
         "resource_assessment": "resource_assessment.tsv",
         "groups": "groups.tsv",

@@ -52,7 +52,8 @@ def register_expansion(
     path = expansion_path(sheets_dir, expansion.sheet_id, expansion.expansion_id)
     if not path.exists():
         atomic_write_text(path, expansion.jsonl())
-    new_nodes = store_nodes(conn, nodes_dir, expansion.tool_name, expansion.nodes)
+    # nodes.tool is the reference (module:object) workers resolve, not the tool's display name
+    new_nodes = store_nodes(conn, nodes_dir, str(sheet["tool"]), expansion.nodes)
     new_studies = 0
     with transaction(conn):
         new_sheet = add_sheet(conn, expansion.sheet_id, str(sheet["tool"]), sheet, name or sheet.get("name"), source_path)

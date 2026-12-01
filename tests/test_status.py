@@ -8,7 +8,8 @@ from simmgr import status as st
 def test_vocabulary_is_closed_and_partitioned() -> None:
     assert st.ATTEMPT_STATUSES.isdisjoint(st.UNATTEMPTED)
     assert st.NODE_STATUSES == st.ATTEMPT_STATUSES | st.UNATTEMPTED
-    assert {st.SUCCEEDED} | st.ACTIVE | st.FAILED == st.ATTEMPT_STATUSES
+    assert {st.SUCCEEDED} | st.ACTIVE | st.FAILED | st.NOT_RUN == st.ATTEMPT_STATUSES
+    assert st.NOT_RUN.isdisjoint(st.FAILED | st.ACTIVE)
 
 
 def test_groups() -> None:
@@ -35,7 +36,17 @@ def test_groups() -> None:
         (["failed_oom", "submitted"], [], "submitted"),
         (["failed_oom", "succeeded"], ["failed_oom"], "succeeded"),
         (["succeeded", "failed_unknown"], [], "succeeded"),
+        (["blocked_by_parent"], ["failed_oom"], "blocked"),
+        (["blocked_by_parent"], ["succeeded"], "ready"),
+        (["claimed_elsewhere"], [], "ready"),
+        (["failed_oom", "blocked_by_parent"], ["succeeded"], "failed_oom"),
     ],
 )
 def test_derive_node_status(attempts, parents, expected) -> None:
     assert st.derive_node_status(attempts, parents) == expected
+
+
+def test_a_recorded_complete_artifact_means_succeeded() -> None:
+    assert st.derive_node_status([], ["running"], artifact_complete=True) == "succeeded"
+    assert st.derive_node_status(["failed_oom"], [], artifact_complete=True) == "succeeded"
+    assert st.matches("claimed_elsewhere", "not_run") and not st.matches("blocked_by_parent", "failed")

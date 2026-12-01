@@ -54,28 +54,6 @@ DEFAULT_GLOBAL_CONFIG: dict[str, Any] = {
 }
 
 
-DEFAULT_SIMULATION_SPEC: dict[str, Any] = {
-    "default_parameters": {
-        "simulator_version": 1,
-        "param1": 1,
-        "param2": 0,
-        "replicates": 1,
-    },
-    "simulation_sets": [
-        {
-            "grid": {"param1": [1,2,3,4], "param2": [0, 0.5, 1]},
-        }
-    ],
-    "resource_model": {
-        "numeric_parameters": ["param1"],
-        "categorical_parameters": [],
-        "include_log_terms": True,
-        "include_square_terms": False,
-        "include_pairwise_products": False,
-    },
-}
-
-
 def load_global_config(path: str | Path | None = None) -> dict[str, Any]:
     config = _deepcopy(DEFAULT_GLOBAL_CONFIG)
     candidates = []
@@ -145,7 +123,6 @@ def make_default_project_config(project_root: Path, global_config: dict[str, Any
     slurm = _deepcopy(global_config.get("slurm_defaults", DEFAULT_GLOBAL_CONFIG["slurm_defaults"]))
     resources = _deepcopy(global_config.get("resource_defaults", DEFAULT_GLOBAL_CONFIG["resource_defaults"]))
     paths = _deepcopy(global_config.get("path_defaults", DEFAULT_GLOBAL_CONFIG["path_defaults"]))
-    paths["simulation_spec"] = "simulation_spec.yaml"
     return {
         "project_name": project_root.name,
         "project_root": str(project_root.resolve()),
