@@ -1,0 +1,98 @@
+{
+ "project": "demo",
+ "fingerprint": "r929792-1764614848.0-plan_002-g1764615100.0",
+ "registry_as_of": "2026-12-01T18:47:28+00:00",
+ "live_as_of": "2026-12-01T19:02:10+00:00",
+ "by": [
+  "label.scenario",
+  "label.sweep",
+  "replicate.population",
+  "kind"
+ ],
+ "unit": "node",
+ "where": null,
+ "path": [
+  "am_from_rm",
+  null,
+  0,
+  "measure"
+ ],
+ "sort": "key",
+ "offset": 0,
+ "limit": 500,
+ "here": {
+  "key": "measure",
+  "dimension": "kind",
+  "label": "measure",
+  "counts": {
+   "done": 0,
+   "running": 0,
+   "queued": 0,
+   "pending": 0,
+   "blocked": 0,
+   "failed": 1,
+   "total": 1
+  },
+  "live": 0,
+  "studies": 1,
+  "problems": 1
+ },
+ "children": [],
+ "children_total": 0,
+ "leaves": [
+  {
+   "study": "s3a0000000000003",
+   "node": "cc03msr000000003",
+   "kind": "measure",
+   "role": "measure:main",
+   "status": "failed_oom",
+   "state": "failed",
+   "live": false,
+   "live_note": null,
+   "attempts": 1,
+   "latest_attempt": {
+    "attempt_id": "cc03msr000000003_a1",
+    "node": "cc03msr000000003",
+    "kind": "measure",
+    "attempt": 1,
+    "status": "failed_oom",
+    "state": "failed",
+    "live": false,
+    "live_note": null,
+    "plan": "plan_001",
+    "wave": 2,
+    "array": "array_003",
+    "group_id": "group_00007",
+    "slurm_job_id": "61433626",
+    "slurm_array_task_id": "3",
+    "allocated": {
+     "time_minutes": 10,
+     "ram_gb": 4.0,
+     "cpus": 1
+    },
+    "used": {
+     "elapsed_seconds": 122.0,
+     "max_rss_gb": 4.0,
+     "max_rss_source": "slurm"
+    },
+    "submitted_at": "2026-12-01T18:13:36+00:00",
+    "started_at": "2026-12-01T18:19:00+00:00",
+    "ended_at": "2026-12-01T18:21:02+00:00",
+    "exit_code": 137,
+    "exit_reason": "OUT_OF_MEMORY",
+    "verdict": "oom"
+   },
+   "elapsed_seconds": 122.0,
+   "peak_rss_gb": 4.0,
+   "peak_rss_source": "slurm",
+   "last_change": "2026-12-01T18:21:02+00:00",
+   "problem": "oom"
+  }
+ ],
+ "leaves_total": 1,
+ "command": {
+  "label": "This selection on the command line",
+  "command": "simmgr select --project-config /scratch/demo/project/project_config.yaml",
+  "note": null
+ }
+}
