@@ -36,8 +36,10 @@ A set yields studies of its own (its axes times its replicates) and its child se
 studies, and a set with child sets yields studies only if it declares an ``override``, ``axes``
 or ``replicates`` itself (a pure grouping set does not yield the bare base).
 
-Every path that is set must exist in the tool's completion of the partial study at that point
-(section 2.3), which catches typos; the check runs once per set, on its first combination.
+Every path that is set must exist in the tool's completion of the partial study before the set's
+assignments (section 2.3) or in its completion after them, which catches typos; the check runs
+once per set, on its first combination. The assignments of one set are applied together and the
+result is completed once, so their order in the sheet does not matter.
 Each resulting partial study goes through ``graph.plan_study`` (the tool's ``complete`` and
 ``plan``). Defaults therefore live only in the tool's ``complete``.
 """
@@ -314,16 +316,47 @@ class _Expander:
         return self._complete_cache[key]
 
     def assign(self, partial: dict, assignments: Sequence[tuple[str, Any]], where: str, validate: bool) -> None:
-        for path, value in assignments:
-            if validate:
+        """Apply ``assignments`` to ``partial`` in place, independent of their order.
+
+        Every value is written into the partial as written, then the tool completes the result
+        once. List positions resolve against the completion of ``partial`` *before* the
+        assignments (the base as written), never an intermediate state, which a tool may refuse
+        (for example ``draws.founders`` before ``redraw: [founders]`` is set). With ``validate``
+        every path must exist in that base completion, or else in the completion of the base with
+        the *other* assignments of the set applied (a path may be created by another assignment,
+        but never by itself: a tool that echoes unknown keys must not make a typo valid).
+        """
+        if not assignments:
+            return
+        base = copy.deepcopy(partial)
+        missing: dict[str, PathError] = {}  # paths absent from the base completion (checked below)
+        if validate:
+            for path, _ in assignments:
                 try:
-                    resolve(self.complete(partial), path)
+                    resolve(self.complete(base), path)
                 except PathError as exc:
-                    raise UnknownPathError(f"{where}: {exc}") from None
+                    missing[path] = exc
+        applied = []
+        for path, value in assignments:
             try:
-                set_path(partial, path, copy.deepcopy(value), lambda p=partial: self.complete(p))
+                set_path(partial, path, copy.deepcopy(value), lambda: self.complete(base))
             except PathError as exc:
+                if path in missing:
+                    raise UnknownPathError(f"{where}: {missing[path]}") from None
                 raise SheetError(f"{where}: {exc}") from None
+            applied.append((path, value))
+        for path, exc in missing.items():
+            others = copy.deepcopy(base)
+            for other, value in applied:
+                if other != path:
+                    try:
+                        set_path(others, other, copy.deepcopy(value), lambda: self.complete(base))
+                    except PathError:
+                        pass  # that one is reported on its own
+            try:
+                resolve(self.complete(others), path)
+            except PathError:
+                raise UnknownPathError(f"{where}: {exc}") from None
 
     def start(self) -> _Case:
         partial = copy.deepcopy(dict(self.sheet.get("base") or {}))

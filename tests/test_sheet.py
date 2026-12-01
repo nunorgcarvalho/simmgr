@@ -383,3 +383,44 @@ def test_cli_expand_sheet(tmp_path: Path, capsys) -> None:
     bad.write_text(YAML.replace("population.seed", "population.sed"))
     assert main(["expand-sheet", "--project-config", config, "--sheet", str(bad), "--dry-run"]) == 2
     assert "population.sed" in capsys.readouterr().out
+
+
+class RedrawTool(fake_tool.FakeTool):
+    """A tool whose completion refuses a state with ``draws`` but no ``redraw`` (as psgs does)."""
+
+    def complete(self, study):
+        out = super().complete(study)
+        extra = study.get("population", {})
+        draws, redraw = extra.get("draws"), extra.get("redraw", [])
+        if draws and set(draws) - set(redraw):
+            raise ValueError(f"draws {sorted(draws)} need redraw {sorted(set(draws) - set(redraw))}")
+        out["population"]["draws"] = {name: (draws or {}).get(name, 0) for name in redraw}  # exists only once redrawn
+        out["population"]["redraw"] = list(redraw)
+        out["population"]["seed"] = extra.get("seed", 1)
+        return out
+
+
+@pytest.mark.parametrize("order", [("draws", "redraw"), ("redraw", "draws")])
+def test_overrides_are_applied_together_whatever_their_order(order) -> None:
+    values = {"draws": ("population.draws.founders", 1), "redraw": ("population.redraw", ["founders"])}
+    override = dict(values[k] for k in order)
+    handle = ToolHandle(RedrawTool())
+    out = expand_sheet(sheet(override=override), handle)
+    assert len(out.studies) == 1
+    spec = out.studies[0].plan.complete
+    assert spec["population"]["draws"] == {"founders": 1} and spec["population"]["redraw"] == ["founders"]
+    # the order of the keys in the sheet changes nothing, not even the ids
+    other = expand_sheet(sheet(override=dict(reversed(list(override.items())))), handle)
+    assert other.studies[0].study_id == out.studies[0].study_id
+
+
+def test_a_typo_is_still_caught_when_the_set_has_several_overrides() -> None:
+    with pytest.raises(UnknownPathError):
+        expand_sheet(sheet(override={"population.nn": 5, "population.n": 6}), handle())
+
+
+def test_an_integer_on_the_way_is_an_error_naming_the_path() -> None:
+    bad = sheet(override={"population.seed.replicate": 2})
+    bad["base"] = {**BASE, "population": {"n": 50, "seed": 7}}
+    with pytest.raises(SheetError, match=r"population\.seed\.replicate"):
+        expand_sheet(bad, handle())
