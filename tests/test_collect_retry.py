@@ -266,10 +266,10 @@ def test_the_attempt_cap_stops_automatic_retries_and_until_done_loops(project: P
     config = config_of(project)
     config["retry"] = {"max_attempts": 2}
     monkeypatch.setenv("FAKE_SBATCH_RUN", "0")
-    for _ in range(2):  # two unstarted attempts of pop a
+    for _ in range(2):  # two attempts of pop a lost to node failures
         plan = make_plan(config, Selection(node_ids=(pops["a"].id,)))
         submit_plan(config, plan.plan_id)
-        set_attempts(project, pops["a"].id, status=st.NOT_STARTED)
+        set_attempts(project, pops["a"].id, status=st.FAILED_NODE)
     assert not make_plan(config, Selection(node_ids=(pops["a"].id,)), retry_policy=None).frontier.planned
     explicit = make_plan(config, Selection(node_ids=(pops["a"].id,)), retry_failed=True)
     assert explicit.frontier.planned == [pops["a"].id]  # one explicit ask ignores the cap

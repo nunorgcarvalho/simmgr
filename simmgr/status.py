@@ -7,6 +7,9 @@ nowhere else.
 Attempt statuses
     One attempt is one submission of one node to Slurm (or one local execution).
 
+    ``submitting``                       the attempt is recorded and ``sbatch`` is about to run (or
+                                         running): written first, so a crash between ``sbatch`` and
+                                         the bookkeeping leaves a row that collect can reconcile
     ``submitted``                        the job exists, nothing observed yet
     ``running``                          the node started
     ``succeeded``                        the node finished and its artifact is complete
@@ -40,7 +43,7 @@ Selection groups (names usable wherever a status is requested)
     ``any``            everything
     ``not_succeeded``  every status except ``succeeded``
     ``pending``        no attempt exists: ``waiting``, ``ready`` or ``blocked``
-    ``active``         ``submitted`` or ``running``
+    ``active``         ``submitting``, ``submitted`` or ``running``
     ``failed``         every ``failed_*`` status, ``not_started_due_to_group_failure``
                        and ``submission_failed``
     ``not_run``        ``blocked_by_parent`` and ``claimed_elsewhere``
@@ -56,6 +59,7 @@ from __future__ import annotations
 
 from typing import Iterable, Mapping
 
+SUBMITTING = "submitting"
 SUBMITTED = "submitted"
 RUNNING = "running"
 SUCCEEDED = "succeeded"
@@ -74,7 +78,7 @@ WAITING = "waiting"
 READY = "ready"
 BLOCKED = "blocked"
 
-ACTIVE = frozenset({SUBMITTED, RUNNING})
+ACTIVE = frozenset({SUBMITTING, SUBMITTED, RUNNING})
 FAILED = frozenset(
     {
         FAILED_OOM,

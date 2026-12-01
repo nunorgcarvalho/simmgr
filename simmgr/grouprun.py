@@ -23,6 +23,7 @@ from .identity import Node
 from . import memory
 from .logging_utils import append_jsonl
 from .nodestore import read_node
+from . import status as st
 from .noderun import BUILT, FAILED, NodeOutcome, ParentCache, run_node
 from .tool import ToolHandle
 
@@ -98,8 +99,18 @@ def run_group(
         extra = dict(context.get(node.id, {}))
         log("group_node_started", node_id=node.id, kind=node.kind, **extra)
         reset = memory.reset_peak()
-        outcome = run_node(nodes_dir, node.id, tool, cache=cache, force=forced(node.id), stale_after=stale_after,
-                           heartbeat_interval=heartbeat_interval, verify=verify, context=extra)
+        try:
+            outcome = run_node(nodes_dir, node.id, tool, cache=cache, force=forced(node.id), stale_after=stale_after,
+                               heartbeat_interval=heartbeat_interval, verify=verify, context=extra)
+        except (KeyboardInterrupt, SystemExit) as exc:
+            # the process was told to stop (SIGTERM at the time limit or on preemption): say so in
+            # the log, with the signal as the exit code, so collect can name the Slurm cause
+            code = exc.code if isinstance(exc, SystemExit) and isinstance(exc.code, int) else 130
+            terminated = NodeOutcome(node.id, FAILED, node.kind, status=st.FAILED_UNKNOWN,
+                                     reason=f"terminated ({type(exc).__name__}, exit code {code})", detail={"exit_code": -(code - 128) if code > 128 else code})
+            log("group_node_finished", **{**terminated.as_dict(), **extra})
+            log("group_terminated", remaining=[n.id for n in nodes[len(outcomes) + 1:]])
+            raise
         outcomes.append(outcome)
         peak = {}
         if outcome.outcome in (BUILT, FAILED):  # the others ran nothing, so their peak says nothing

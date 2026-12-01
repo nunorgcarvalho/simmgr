@@ -47,14 +47,15 @@ from pathlib import Path
 from typing import Any, Callable, Mapping
 
 from . import status as st
-from .artifacts import is_complete, read_marker
+from .artifacts import check_artifact, is_complete, read_marker
 from .config import configured_path, registry_path
 from .logging_utils import read_jsonl
 from .claims import release_if_owned_by
 from .nodestore import artifact_dir, claim_path
 from .noderun import BLOCKED, BUILT, CLAIMED, FAILED, SKIPPED
 from .registry import connect, record_artifact, refresh_statuses, rows, transaction, update_metadata
-from .slurm import accounting_interval, classify_slurm_state, sacct_attempt_info, sacct_memory_trusted, stderr_class
+from .slurm import (SacctCache, accounting_interval, classify_slurm_state, find_job_by_name, sacct_attempt_info,
+                    sacct_memory_trusted, stderr_class)
 from .time_utils import utc_now
 from .tsv import read_tsv, write_tsv
 
@@ -62,7 +63,9 @@ TERMINAL_SLURM = ("COMPLETED", "FAILED", "CANCELLED", "TIMEOUT", "OUT_OF_MEMORY"
 
 Probe = Callable[[Mapping[str, Any]], dict[str, Any]]
 
-KILL_EXIT_CODES = (-9, 9, 137)  # SIGKILL as a Python subprocess, a shell, and Slurm report it
+KILL_EXIT_CODES = (-9, 9, 137, -15, 15, 143)  # SIGKILL or SIGTERM as a Python subprocess, a shell, and Slurm report them
+SUBMIT_GRACE_MINUTES = 10  # a 'submitting' attempt this young may still have its sbatch running
+RECORD_TIMEOUT_MINUTES = 30  # a submitted attempt Slurm has no record of for this long is lost
 GENERIC_FAILURES = (st.FAILED_SIMULATOR_ERROR, st.FAILED_UNKNOWN)
 MEMORY_BACKFILL_HOURS = 48
 
@@ -137,6 +140,12 @@ def classify_attempt(
             found = stderr_class(config, attempt) if (killed or last) else None
             if found:
                 return found, {**fields, "exit_reason": f"slurm stderr: {found}"}
+        if status in GENERIC_FAILURES and finished.get("exit_code") in (-15, 15, 143):
+            # the task caught SIGTERM (Slurm's time limit, preemption or scancel): sacct names which
+            slurm = probe(attempt) if attempt.get("slurm_job_id") else {}
+            named = classify_slurm_state((slurm or {}).get("slurm_state"))
+            if named and named != st.FAILED_UNKNOWN:
+                return named, {**fields, "exit_reason": f"terminated by SIGTERM; Slurm state {slurm['slurm_state']}"}
         if finished.get("peak_rss_gb") is not None:
             fields.update(max_rss_gb=finished["peak_rss_gb"], max_rss_source="worker")
         elif attempt.get("slurm_job_id") and not attempt.get("max_rss_gb") and finished.get("outcome") in (BUILT, FAILED):
@@ -148,6 +157,13 @@ def classify_attempt(
         return attempt["status"], fields  # a local attempt is finalized by the local runner
     slurm = probe(attempt) or {}
     state = (slurm.get("slurm_state") or "").upper()
+    if not state and not started and not slurm.get("unavailable"):
+        # Slurm has no record of the job (a job cancelled while pending and then purged, or a
+        # submission that never reached the queue): after a while it is lost, not waiting
+        age = _age_minutes(attempt.get("submitted_at") or attempt.get("created_at"))
+        limit = float(((config or {}).get("slurm") or {}).get("record_timeout_minutes", RECORD_TIMEOUT_MINUTES))
+        if age is not None and age >= limit:
+            return st.FAILED_UNKNOWN, {**fields, "exit_reason": f"submitted with no Slurm record for {age:.0f} minutes"}
     if not state or not any(token in state for token in TERMINAL_SLURM):
         return (st.RUNNING if started else attempt["status"]), fields
     failure = classify_slurm_state(state)
@@ -169,6 +185,18 @@ def classify_attempt(
     return st.NOT_STARTED, {**fields, "exit_reason": f"group ended ({slurm.get('slurm_state')}) before this node started"}
 
 
+def _age_minutes(stamp: str | None) -> float | None:
+    if not stamp:
+        return None
+    try:
+        then = datetime.fromisoformat(stamp)
+    except ValueError:
+        return None
+    if then.tzinfo is None:
+        then = then.replace(tzinfo=timezone.utc)
+    return (datetime.now(timezone.utc) - then).total_seconds() / 60.0
+
+
 def _memory_fields(slurm: Mapping[str, Any], alone: bool = True, interval: float | None = None) -> dict[str, Any]:
     """``max_rss_gb`` from a terminal sacct record of a task that ran long enough to be sampled,
     else nothing (sacct may lag the log). For a member of a group the figure is the group's peak,
@@ -187,11 +215,13 @@ def group_sizes(conn) -> dict[tuple[Any, Any], int]:
     return {(r["plan_id"], r["group_id"]): r["n"] for r in found}
 
 
-def backfill_memory(conn, probe: Probe, hours: float = MEMORY_BACKFILL_HOURS, interval: float | None = None) -> int:
-    """Fill ``max_rss_gb`` of recently ended attempts that sacct could not report yet.
+def plan_backfill(conn, probe: Probe, hours: float = MEMORY_BACKFILL_HOURS, interval: float | None = None) -> list[tuple[Any, str, str]]:
+    """``(max_rss_gb, source, attempt_id)`` for recently ended attempts sacct can now report.
 
+    Reads the registry and asks Slurm, writes nothing: the Slurm calls must stay outside write
+    transactions (a slow ``sacct`` would hold the registry lock). Apply with :func:`apply_backfill`.
     Once sacct says the job is over, an attempt with no figure is marked ``max_rss_source =
-    'unavailable'`` so it is never probed again. Returns the number of attempts completed.
+    'unavailable'`` so it is never probed again.
     """
     sizes = group_sizes(conn)
     horizon = (datetime.now(timezone.utc) - timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%S")
@@ -201,7 +231,7 @@ def backfill_memory(conn, probe: Probe, hours: float = MEMORY_BACKFILL_HOURS, in
            AND (status = 'succeeded' OR status LIKE 'failed_%') AND updated_at >= ? ORDER BY attempt_id""",
         (horizon,),
     )
-    done = 0
+    out = []
     for attempt in candidates:
         alone = sizes.get((attempt["plan_id"], attempt["group_id"])) == 1
         slurm = probe(attempt) or {}
@@ -209,20 +239,86 @@ def backfill_memory(conn, probe: Probe, hours: float = MEMORY_BACKFILL_HOURS, in
         if not any(token in state for token in TERMINAL_SLURM):
             continue
         found = _memory_fields(slurm, alone, interval)
-        conn.execute("UPDATE attempts SET max_rss_gb = ?, max_rss_source = ? WHERE attempt_id = ?",
-                     (found.get("max_rss_gb"), found.get("max_rss_source", "unavailable"), attempt["attempt_id"]))
-        done += bool(found)
-    return done
+        out.append((found.get("max_rss_gb"), found.get("max_rss_source", "unavailable"), attempt["attempt_id"]))
+    return out
 
 
-def collect(config: dict[str, Any], plan: str | None = None, probe: Probe | None = None,
-            interval: float | None = None) -> dict[str, int]:
+def apply_backfill(conn, planned: list[tuple[Any, str, str]]) -> int:
+    for rss, source, attempt_id in planned:
+        conn.execute("UPDATE attempts SET max_rss_gb = ?, max_rss_source = ? WHERE attempt_id = ?", (rss, source, attempt_id))
+    return sum(1 for rss, _, _ in planned if rss is not None)
+
+
+def backfill_memory(conn, probe: Probe, hours: float = MEMORY_BACKFILL_HOURS, interval: float | None = None) -> int:
+    """Plan and apply in one go (for callers that are not inside a write transaction)."""
+    return apply_backfill(conn, plan_backfill(conn, probe, hours, interval))
+
+
+def reconcile_submitting(config: dict[str, Any], attempts: list[dict[str, Any]], find_job: Callable[[str], tuple[str | None, bool]]) -> list[tuple[dict[str, Any], str, dict[str, Any]]]:
+    """Settle attempts left in ``submitting`` (the controller died around ``sbatch``).
+
+    A young attempt may still be inside its ``sbatch`` call and is left alone. An older one is
+    looked up by its job name (``simmgr_<plan>_<array>``): found means the job exists and the
+    attempt becomes ``submitted`` with that job id; a reliable "not found" means ``sbatch`` never
+    queued it, so it becomes ``submission_failed`` (retried automatically, see :mod:`simmgr.retry`).
+    When Slurm cannot be asked the attempt stays as it is.
+    """
+    grace = float(((config.get("slurm") or {}).get("submit_grace_minutes", SUBMIT_GRACE_MINUTES)))
+    out, cache = [], {}
+    for attempt in attempts:
+        age = _age_minutes(attempt.get("created_at"))
+        if age is None or age < grace:
+            continue
+        name = f"simmgr_{attempt['plan_id']}_{attempt['array_id']}"
+        if name not in cache:
+            cache[name] = find_job(name)
+        job, reliable = cache[name]
+        if job:
+            out.append((attempt, st.SUBMITTED, {"slurm_job_id": job, "exit_reason": f"submission reconciled: found Slurm job {job} by name"}))
+        elif reliable:
+            out.append((attempt, st.SUBMISSION_FAILED, {"exit_reason": "recorded as submitting but no Slurm job exists (the controller stopped around sbatch)"}))
+    return out
+
+
+def recheck_recorded_parents(nodes_dir: Path, conn) -> list[tuple[str, str]]:
+    """Recorded artifacts of parents that no longer verify: ``(node_id, reason)``.
+
+    Only parents with a child that is not succeeded matter (a finished subtree needs nothing).
+    The check is the one a task makes when it starts (marker plus file sizes), so a parent the
+    registry believes in but a child would find broken is caught here, not by an endless loop of
+    ``blocked_by_parent`` attempts.
+    """
+    parents = [r["id"] for r in rows(
+        conn,
+        """SELECT DISTINCT p.id AS id FROM nodes p JOIN edges e ON e.parent = p.id JOIN nodes c ON c.id = e.child
+           WHERE p.artifact_path IS NOT NULL AND c.status != 'succeeded' ORDER BY p.id""",
+    )]
+    bad = []
+    for node_id in parents:
+        check = check_artifact(nodes_dir, node_id, "size")
+        if not check:
+            bad.append((node_id, check.reason))
+    return bad
+
+
+def collect(
+    config: dict[str, Any],
+    plan: str | None = None,
+    probe: Probe | None = None,
+    find_job: Callable[[str], tuple[str | None, bool]] | None = None,
+    interval: float | None = None,
+) -> dict[str, int]:
     """Update active attempts (of one plan, or all), record complete artifacts; return status counts.
 
     Also completes memory figures that sacct lagged on, and rewrites ``resource_assessment.tsv``
-    of every plan whose attempts changed (and of ``plan``).
+    of every plan whose attempts changed (and of ``plan``). Every Slurm call happens before the
+    write transaction. Attempts stuck in ``submitting`` are reconciled (:func:`reconcile_submitting`),
+    and recorded parents whose artifacts no longer verify are un-recorded and their successful
+    attempts marked ``failed_validation`` (:func:`recheck_recorded_parents`), so children stop
+    being planned against them.
     """
-    probe = probe or sacct_probe
+    probe = probe or SacctCache()
+    find_job = find_job or find_job_by_name
     interval = accounting_interval() if interval is None else interval
     nodes_dir = configured_path(config, "nodes_dir")
     clauses = [f"status IN ({','.join('?' for _ in st.ACTIVE)})"]
@@ -232,13 +328,17 @@ def collect(config: dict[str, Any], plan: str | None = None, probe: Probe | None
         params.append(plan)
     with connect(registry_path(config)) as conn:
         active = rows(conn, "SELECT * FROM attempts WHERE " + " AND ".join(clauses) + " ORDER BY attempt_id", params)
+        bad_parents = recheck_recorded_parents(nodes_dir, conn)
         unknown = [r["id"] for r in rows(conn, "SELECT id FROM nodes WHERE artifact_path IS NULL ORDER BY id")]
         sizes = group_sizes(conn)
     log_cache: dict[str, dict[str, Any]] = {}
-    updates = [(a, *classify_attempt(a, nodes_dir, log_cache, probe, config=config, group_sizes=sizes, interval=interval)) for a in active]
+    submitting = [a for a in active if a["status"] == st.SUBMITTING and not a.get("slurm_job_id")]
+    updates = reconcile_submitting(config, submitting, find_job)
+    updates += [(a, *classify_attempt(a, nodes_dir, log_cache, probe, config=config, group_sizes=sizes, interval=interval))
+                for a in active if a["status"] != st.SUBMITTING or a.get("slurm_job_id")]
     # unknown artifacts, plus the ones just rebuilt (a forced rebuild replaces the recorded summary)
     rebuilt = [a["node_id"] for a, status, _ in updates if status == st.SUCCEEDED]
-    complete = [n for n in dict.fromkeys(unknown + rebuilt) if is_complete(nodes_dir, n, "marker")]
+    complete = [n for n in dict.fromkeys(unknown + rebuilt) if is_complete(nodes_dir, n, "size")]
     counts: dict[str, int] = {}
     with connect(registry_path(config)) as conn, transaction(conn):
         now = utc_now()
@@ -249,24 +349,35 @@ def collect(config: dict[str, Any], plan: str | None = None, probe: Probe | None
                 UPDATE attempts SET status = ?, started_at = COALESCE(?, started_at), ended_at = COALESCE(?, ended_at),
                   elapsed_seconds = COALESCE(?, elapsed_seconds), exit_code = COALESCE(?, exit_code),
                   exit_reason = COALESCE(?, exit_reason), max_rss_gb = COALESCE(?, max_rss_gb),
-                  max_rss_source = COALESCE(?, max_rss_source), updated_at = ?
+                  max_rss_source = COALESCE(?, max_rss_source), slurm_job_id = COALESCE(?, slurm_job_id), updated_at = ?
                 WHERE attempt_id = ?
                 """,
                 (status, fields.get("started_at"), fields.get("ended_at"), fields.get("elapsed_seconds"),
                  fields.get("exit_code"), fields.get("exit_reason"), fields.get("max_rss_gb"),
-                 fields.get("max_rss_source"), now, attempt["attempt_id"]),
+                 fields.get("max_rss_source"), fields.get("slurm_job_id"), now, attempt["attempt_id"]),
+            )
+        for node_id, reason in bad_parents:
+            record_artifact(conn, node_id, None, None)
+            conn.execute(
+                "UPDATE attempts SET status = ?, exit_reason = ?, updated_at = ? WHERE node_id = ? AND status = ?",
+                (st.FAILED_VALIDATION, f"recorded artifact failed re-check: {reason}", now, node_id, st.SUCCEEDED),
             )
         for node_id in complete:
             record_artifact(conn, node_id, str(artifact_dir(nodes_dir, node_id)), read_marker(nodes_dir, node_id).get("summary"))
-        refresh_statuses(conn, list(dict.fromkeys([a["node_id"] for a, _, _ in updates] + complete)))
-        filled = backfill_memory(conn, probe, interval=interval)
+        refresh_statuses(conn, list(dict.fromkeys([a["node_id"] for a, _, _ in updates] + complete + [n for n, _ in bad_parents])))
         update_metadata(conn)
+    with connect(registry_path(config)) as conn:
+        planned_backfill = plan_backfill(conn, probe, interval=interval)  # the sacct calls happen here, outside any write transaction
+    with connect(registry_path(config)) as conn, transaction(conn):
+        filled = apply_backfill(conn, planned_backfill)
     released = sum(
         release_if_owned_by(claim_path(nodes_dir, a["node_id"]), a.get("slurm_job_id"), a.get("slurm_array_task_id"))
         for a, _, fields in updates if fields.get("slurm_ended")
     )
     if released:
         counts["claims_released"] = released  # claims left behind by tasks Slurm ended (timeout, OOM, node failure, ...)
+    if bad_parents:
+        counts["artifacts_unrecorded"] = len(bad_parents)  # recorded artifacts that no longer verify; the nodes are failed_validation
     if complete:
         counts["artifacts_recorded"] = len(complete)  # includes artifacts of attempts that just succeeded
     if filled:

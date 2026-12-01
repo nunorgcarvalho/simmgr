@@ -14,8 +14,8 @@ Groups (one group = one array task = the nodes one process runs in sequence)
       whose own need exceeds the limit runs alone, capped (its prediction row says so).
 
 Arrays (one ``sbatch --array``)
-    Groups of one wave with identical ``(time, ram, cpus)`` form an array, split at
-    ``max_array_size``.
+    Groups of one wave with identical ``(time, ram, cpus)`` and identical dependencies form an
+    array, split at ``max_array_size``.
 
 Dependencies (chaining)
     An array depends (``afterany``) on every array that holds a parent of one of its members,
@@ -117,17 +117,46 @@ def pack_groups(
     return groups
 
 
-def pack_arrays(groups: Sequence[Group], max_array_size: int = 1000) -> list[Array]:
+def pack_arrays(
+    groups: Sequence[Group],
+    max_array_size: int = 1000,
+    parents: Mapping[str, Iterable[str]] | None = None,
+    external_jobs: Mapping[str, Iterable[str]] | None = None,
+) -> list[Array]:
+    """Arrays of one wave with identical ``(time, ram, cpus)`` and identical dependencies.
+
+    When ``parents`` (and optionally ``external_jobs``) are given, a group's dependency set is the
+    set of earlier arrays holding a parent of one of its nodes plus the in-flight Slurm jobs of
+    those parents, and it is part of the bucket key: a group that waits on a late parent never
+    holds back groups that do not. Waves are processed in ascending order, so a parent's array
+    exists when its children are bucketed. Without ``parents`` only the resources split arrays.
+    """
     if max_array_size < 1:
         raise ValueError("max_array_size must be at least 1")
-    buckets: dict[tuple[int, int, int, int], list[Group]] = defaultdict(list)
+    external_jobs = external_jobs or {}
+    by_wave: dict[int, list[Group]] = defaultdict(list)
     for group in groups:
-        buckets[(group.wave, group.time_minutes, group.ram_gb, group.cpus)].append(group)
+        by_wave[group.wave].append(group)
     arrays: list[Array] = []
-    for (wave, time, ram, cpus) in sorted(buckets):
-        members = buckets[(wave, time, ram, cpus)]
-        for start in range(0, len(members), max_array_size):
-            arrays.append(Array(f"array_{len(arrays) + 1:03d}", wave, time, ram, cpus, list(members[start : start + max_array_size])))
+    array_of: dict[str, str] = {}
+    for wave in sorted(by_wave):
+        buckets: dict[tuple, list[Group]] = defaultdict(list)
+        for group in by_wave[wave]:
+            dep_arrays: set[str] = set()
+            dep_jobs: set[str] = set()
+            if parents is not None:
+                for node in group.node_ids:
+                    dep_arrays.update(array_of[p] for p in parents.get(node, ()) if p in array_of)
+                    dep_jobs.update(j for j in external_jobs.get(node, ()) if j)
+            buckets[(group.time_minutes, group.ram_gb, group.cpus, tuple(sorted(dep_arrays)), tuple(sorted(dep_jobs)))].append(group)
+        for key in sorted(buckets):
+            members = buckets[key]
+            for start in range(0, len(members), max_array_size):
+                array = Array(f"array_{len(arrays) + 1:03d}", wave, key[0], key[1], key[2], list(members[start : start + max_array_size]))
+                arrays.append(array)
+                for g in array.groups:
+                    for node in g.node_ids:
+                        array_of[node] = array.array_id
     return arrays
 
 

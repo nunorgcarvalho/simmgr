@@ -201,6 +201,9 @@ def run_node(
         except ArtifactError as exc:
             emit("failed", status=st.FAILED_VALIDATION, error=str(exc))
             return done(FAILED, status=st.FAILED_VALIDATION, reason=str(exc), elapsed_seconds=time.time() - start)
+        except (KeyboardInterrupt, SystemExit) as exc:  # SIGTERM from Slurm (see scheduler.sigterm_as_exit)
+            emit("failed", status=st.FAILED_UNKNOWN, error=f"terminated: {type(exc).__name__}({exc})")
+            raise  # the finally clause below removes the work directory and releases the claim
         except Exception as exc:  # the tool's own failure
             emit("failed", status=st.FAILED_SIMULATOR_ERROR, error=f"{type(exc).__name__}: {exc}", traceback=traceback.format_exc())
             return done(FAILED, status=st.FAILED_SIMULATOR_ERROR, reason=f"{type(exc).__name__}: {exc}",
