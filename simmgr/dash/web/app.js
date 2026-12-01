@@ -11,6 +11,11 @@
  *   open=[[..],..]  rows opened in place, relative to path (JSON)
  *   where=     the typed filter          q=failed,running,notdone   the quick filters
  *   sort=-failed                         study=, node=, attempt=, log=   the side panel
+ *
+ * Pages of later tasks register themselves, from their own script loaded after this one:
+ *   SD.pages.plans = function PlansPage({a, summary, version}) {...}     one project's page
+ *   SD.pages.queue_all = function QueueAll({a, version}) {...}           "#/queue", across projects
+ * A page not registered shows a placeholder. `a` is the parsed address; SD.app.go(patch) moves.
  */
 (function () {
   "use strict";

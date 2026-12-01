@@ -64,7 +64,7 @@
   function fmtHours(seconds) {
     if (seconds === null || seconds === undefined) return "–";
     const hrs = seconds / 3600;
-    if (hrs === 0) return "0 h";
+    if (hrs === 0) return "–";
     if (hrs < 0.1) return fmtDur(seconds);
     return (hrs < 10 ? hrs.toFixed(1) : nf.format(Math.round(hrs))) + " h";
   }
