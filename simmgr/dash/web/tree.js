@@ -61,7 +61,9 @@
     if (!s) return html`<div class="card phead"><div class="skeleton" style=${{ width: "30%", height: "18px" }}></div><div class="skeleton" style=${{ width: "100%", height: "14px", marginTop: "18px" }}></div></div>`;
     const pageLink = (page) => SD.app.toHash({ view: "project", pid: a.pid, page, by: a.by, unit: a.unit });
     const probs = (s.problems && s.problems.count) || 0;
-    const compact = !!(a.study || a.node || a.attempt);
+    // the full header is the project page (L1, above the tree); the other pages and the side
+    // panels keep one line of it, so that their own content starts near the top
+    const compact = !!(a.study || a.node || a.attempt) || (a.page && a.page !== "tree");
     if (compact)
       return html`<section class="card phead compact" data-testid="project-header">
         <div style=${{ display: "flex", alignItems: "baseline", gap: "12px", flexWrap: "wrap" }}>
@@ -79,7 +81,7 @@
           ${s.description ? html`<p class="desc">${s.description}</p>` : null}
           <div class="links">
             ${(s.tasks || []).map((t) => html`<span class="idchip">${t}<${P.Copy} text=${t} label=${t} /></span>`)}
-            ${(s.links || []).map((l) => html`<a href=${l.href} target="_blank" rel="noopener">${l.label} <${P.Icon} name="external" size=${11} /></a>`)}
+            ${(s.links || []).map((l) => html`<${P.ExtLink} href=${l.href} label=${l.label} />`)}
             <span class="faint mono" title=${s.config || ""}>${s.root}</span>
           </div>
         </div>
@@ -327,6 +329,9 @@
   }
 
   const relKey = (p) => JSON.stringify(p);
+  // a row draws one square per child while they fit on one line of the status column (smaller
+  // squares above 16), and the stacked bar beyond that, so that every row keeps one height
+  const SQUARES_IN_ROW = 24;
 
   function Tree({ a, q, version, summary }) {
     const zoom = a.path || [];
@@ -417,8 +422,8 @@
             ${!isStudy ? html`<button class="focus" title="Show only this group" aria-label=${"Focus " + P.keyText(r.key)} onClick=${focus}><${P.Icon} name="focus" size=${12} /></button>` : null}
           </div>
         </td>
-        <td class="barcell">${r.squares && r.squares.length <= 60 && (c.total || 0) <= 60
-          ? html`<${P.Squares} items=${r.squares} />`
+        <td class="barcell">${r.squares && r.squares.length <= SQUARES_IN_ROW && (c.total || 0) <= SQUARES_IN_ROW
+          ? html`<${P.Squares} items=${r.squares} dense=${r.squares.length > 16} />`
           : html`<${P.StatusBar} counts=${c} width=${170} height=${9} title=${r.label} live=${r.live} />`}</td>
         <td class="num">${P.fmtInt(c.done || 0)}<span class="faint"> / ${P.fmtInt(c.total)}</span></td>
         <td class=${"num c-run" + (c.running ? "" : " zero")}>${P.fmtInt(c.running || 0)}</td>

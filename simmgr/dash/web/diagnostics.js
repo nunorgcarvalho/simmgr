@@ -68,7 +68,7 @@
     const rows = (data.problems || []).slice().sort((x, y) => SEVERITY_ORDER[x.severity] - SEVERITY_ORDER[y.severity] || y.count - x.count);
     const codes = useMemo(() => {
       const m = new Map();
-      rows.forEach((r) => m.set(r.code, (m.get(r.code) || 0) + 1));
+      rows.forEach((r) => m.set(r.code, (m.get(r.code) || 0) + r.count));
       return Array.from(m.entries());
     }, [data]);
     const total = rows.reduce((s, r) => s + (r.severity === "info" ? 0 : r.count), 0);
@@ -80,7 +80,7 @@
       <div class="diag-bar">
         <span><b class="num">${P.fmtInt(total)}</b> to look at${rows.some((r) => r.severity === "info") ? html` <span class="faint">(not counting notes)</span>` : null}</span>
         <span class="chiprow" role="group" aria-label="problem types">
-          ${codes.map(([c, n]) => html`<button class="qf" data-code-filter=${c} aria-pressed=${!off[c]} onClick=${() => setOff(Object.assign({}, off, { [c]: !off[c] }))}>${c.replace(/_/g, " ")} <span class="faint">${n}</span></button>`)}
+          ${codes.map(([c, n]) => html`<button class="qf" data-code-filter=${c} aria-pressed=${!off[c]} onClick=${() => setOff(Object.assign({}, off, { [c]: !off[c] }))}>${c.replace(/_/g, " ")} <span class="faint">${P.fmtInt(n)}</span></button>`)}
         </span>
       </div>
       <div class="prob-list">${shown.map((p, i) => html`<${ProblemCard} key=${p.project + p.code + i + (p.where || "")} p=${p} projectLink=${projectLink} pid=${pid} />`)}</div>
@@ -347,6 +347,7 @@
       const status = c.status && GROUP_NAMES.has(c.status) ? c.status : null;
       const inner = html`${status ? html`<i class=${"sdot " + status} style=${{ marginRight: "6px" }}></i>` : null}${c.text}`;
       const href = safeHref(c.href);
+      if (href && P.isClusterPath(href)) return html`<span title=${href}>${inner}<${P.Copy} text=${href.replace(/^file:\/\//i, "")} label="its path on the cluster" /></span>`;
       return href ? html`<a href=${href} target="_blank" rel="noopener">${inner}</a>` : html`<span>${inner}</span>`;
     }
     return typeof c === "number" ? P.fmtInt(c) : String(c === null || c === undefined ? "" : c);
@@ -367,7 +368,7 @@
           <tbody>${(t.rows || []).map((r) => html`<tr>${r.map((c, i) => html`<td class=${i ? "num" : ""}><${Cell} c=${c} /></td>`)}</tr>`)}</tbody></table></div></div>`
       )}
       ${(panel.links || []).length
-        ? html`<div class="links">${panel.links.map((l) => (safeHref(l.href) ? html`<a href=${l.href} target="_blank" rel="noopener">${l.label} <${P.Icon} name="external" size=${11} /></a>` : null))}</div>`
+        ? html`<div class="links">${panel.links.map((l) => html`<${P.ExtLink} href=${l.href} label=${l.label} />`)}</div>`
         : null}
     </article>`;
   }

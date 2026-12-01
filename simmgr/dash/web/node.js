@@ -227,7 +227,11 @@
       al = t.allocated || {},
       u = t.used || {};
     const streams = (d.streams || []).filter((s) => s.available !== false);
-    const dflt = t.state === "failed" && streams.some((s) => s.stream === "err") ? "err" : streams.some((s) => s.stream === "out") ? "out" : (streams[0] && streams[0].stream) || "group";
+    // open the stream most likely to say what happened: for a failure the error file, else the
+    // group log, else the output; an empty file is passed over when another has something in it
+    const order = t.state === "failed" ? ["err", "group", "out"] : ["out", "group", "err"];
+    const has = (name, nonEmpty) => streams.some((s) => s.stream === name && (!nonEmpty || s.size === undefined || s.size === null || s.size > 0));
+    const dflt = order.find((n) => has(n, true)) || order.find((n) => has(n, false)) || "group";
     const stream = a.log || dflt;
     const others = (d.group_members || []).filter((m) => m.node !== t.node);
     return html`${head}<div class="panel-body" data-testid="attempt-panel">
@@ -247,7 +251,9 @@
           <dt>Slurm job</dt><dd>${t.slurm_job_id ? html`<${P.IdChip} id=${t.slurm_job_id + (t.slurm_array_task_id ? "_" + t.slurm_array_task_id : "")} n=${24} />` : "–"}</dd>
           <dt>time</dt><dd><${P.UseBar} used=${u.elapsed_seconds} alloc=${al.time_minutes ? al.time_minutes * 60 : null} fmt=${P.fmtDur} width=${120} /></dd>
           <dt>memory</dt><dd><${P.UseBar} used=${u.max_rss_gb} alloc=${al.ram_gb} fmt=${P.fmtGB} width=${120} />
-            ${u.max_rss_source ? html` <span class="tag" title=${u.max_rss_source === "group_peak" ? "the peak of the whole group: an upper bound, not a measurement of this node" : "measured by " + u.max_rss_source}>from ${u.max_rss_source}</span>` : null}</dd>
+            ${u.max_rss_source && u.max_rss_source !== "unavailable"
+              ? html` <span class="tag" title=${u.max_rss_source === "group_peak" ? "the peak of the whole group: an upper bound, not a measurement of this node" : "measured by " + u.max_rss_source}>from ${u.max_rss_source}</span>`
+              : u.max_rss_gb === null || u.max_rss_gb === undefined ? html` <span class="faint" title="neither the worker nor Slurm recorded a peak for this attempt (yet)">not measured</span>` : null}</dd>
           <dt>CPUs</dt><dd>${al.cpus ?? "–"}</dd>
           <dt>submitted</dt><dd>${P.fmtTime(t.submitted_at)}</dd>
           <dt>started</dt><dd>${P.fmtTime(t.started_at)}</dd>

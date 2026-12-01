@@ -249,10 +249,10 @@
   }
 
   /** One square per child, colored by group (design 2.2, for up to about sixty). */
-  function Squares({ items, max }) {
+  function Squares({ items, max, dense }) {
     const m = max || 60;
     const shown = items.slice(0, m);
-    return html`<span class="squares" role="img" aria-label=${items.length + " items"}>
+    return html`<span class=${"squares" + (dense ? " dense" : "")} role="img" aria-label=${items.length + " items"}>
       ${shown.map((s, i) => {
         const g = groupOf(typeof s === "string" ? s : s.status);
         const t = typeof s === "string" ? s : (s.label ? s.label + ": " : "") + s.status;
@@ -332,6 +332,20 @@
   function IdChip({ id, n }) {
     if (!id) return html`<span class="faint">–</span>`;
     return html`<span class="idchip" title=${id}>${short(id, n)}<${Copy} text=${id} label=${"id " + id} /></span>`;
+  }
+  /** A link from a card or a panel. An address on the web opens in a new tab; a path on the
+   * cluster (absolute, "~/..." or file://), which a browser on a laptop cannot open through the
+   * server, is shown as the label with its path to copy instead of as a link that would fail. */
+  function isClusterPath(href) {
+    return typeof href === "string" && (/^\s*(\/(?!\/)|~\/|file:)/i.test(href));
+  }
+  function ExtLink({ href, label }) {
+    if (typeof href !== "string" || /^\s*(javascript|data|vbscript):/i.test(href)) return null;
+    if (isClusterPath(href)) {
+      const path = href.replace(/^file:\/\//i, "");
+      return html`<span class="extpath" title=${"A file on the cluster, which the dashboard does not serve: " + path}>${label}<${Copy} text=${path} label=${"the path of " + label} /></span>`;
+    }
+    return html`<a href=${href} target="_blank" rel="noopener">${label} <${Icon} name="external" size=${11} /></a>`;
   }
   /** A command to copy (version 1 runs nothing, design section 6). */
   function Cmd({ cmd, label }) {
@@ -538,6 +552,6 @@
     html, GROUPS, GROUP_LABEL, groupOf, total,
     fmtInt, fmtDur, fmtHours, fmtCpuH, fmtGB, fmtBytes, fmtAgo, fmtTime, short, keyText, parseTime,
     useNow, Icon, Logo, showTip, hideTip, CountsTip, StatusBar, Squares, Legend, Status,
-    toast, copyText, Copy, IdChip, Cmd, UseBar, Timeline, MiniGraph, SpecTree, Section, Loading, ErrorBox,
+    toast, copyText, Copy, IdChip, Cmd, ExtLink, isClusterPath, UseBar, Timeline, MiniGraph, SpecTree, Section, Loading, ErrorBox,
   };
 })();
