@@ -52,13 +52,13 @@
       ${p.evidence ? html`<div class="evidence mono">${p.evidence}</div>` : null}
       ${p.nodes.length
         ? html`<div class="nodes" data-testid="problem-nodes">
-            ${shown.map((n) => html`<a class="idlink mono" href=${nodeHref(p.project, n)} title="open this node">${P.short(n, 10)}</a>`)}
+            ${shown.map((n) => html`<a class="idlink" href=${nodeHref(p.project, n)} title=${"open this node, " + n}>${p.names && p.names[n] ? html`${p.names[n]} ` : null}<span class="mono faint">${P.short(n, 10)}</span></a>`)}
             ${p.nodes.length > shown.length ? html`<button class="linkbtn" onClick=${() => setAll(true)}>${p.nodes.length - shown.length} more</button>` : null}
             ${p.count > p.nodes.length ? html`<span class="faint">(${P.fmtInt(p.count)} in all; the first ${p.nodes.length} are named)</span>` : null}
           </div>`
         : null}
       ${p.command
-        ? html`<${P.Cmd} label=${p.command.label + (p.command.note ? " (" + p.command.note + ")" : "")} cmd=${p.command.command} />`
+        ? html`<${P.Cmd} label=${p.command.label + (p.command.note ? " (" + p.command.note + ")" : "")} cmd=${p.command.command} warning=${p.command.warning} />`
         : html`<div class="nocmd faint">Nothing to type: ${p.code === "at_ceiling" || p.code === "time_capped" ? "raise the limit or change the node." : "see the details above."}</div>`}
     </article>`;
   }
@@ -155,7 +155,7 @@
         <div class="row"><span>predicted</span><b class="num">${p[xkey]} ${unit}</b></div>
         <div class="row"><span>observed</span><b class="num">${p[ykey]} ${unit}</b></div>
         <div class="row"><span>allocated</span><b class="num">${p[akey] === null || p[akey] === undefined ? "–" : p[akey] + " " + unit}</b></div>
-        ${skey ? html`<div class="row"><span>source</span><b>${p[skey] || "unknown"}${p[skey] === "group_peak" ? " (upper bound)" : ""}</b></div>` : null}
+        ${skey ? html`<div class="row"><span>source</span><b>${p[skey] || "unknown"}${p.max_rss_trusted === false ? " (not trusted: the task was too short for Slurm to sample)" : p[skey] === "group_peak" ? " (upper bound)" : ""}</b></div>` : null}
         <div class="row"><span>verdict</span><b>${p.verdict || "–"}</b></div>
         <div class="row muted"><span>click to open the node</span></div>
       </div>`);
@@ -175,8 +175,9 @@
         <text class="axis-title" transform=${"translate(13," + (m.t + ih / 2) + ") rotate(-90)"} text-anchor="middle">observed (${unit})</text>
         ${drawn.map((p) => (p[akey] > 0 ? html`<line class="alloc" x1=${X(p[xkey]) - 5} x2=${X(p[xkey]) + 5} y1=${Y(p[akey])} y2=${Y(p[akey])} />` : null))}
         ${drawn.map((p) => {
-          const c = kindColor(kinds, p.kind);
-          const hollow = skey && p[skey] === "group_peak";
+          const untrusted = skey && p.max_rss_trusted === false;
+          const c = untrusted ? "var(--ink-3)" : kindColor(kinds, p.kind);
+          const hollow = skey && (p[skey] === "group_peak" || untrusted);
           const r = ring(p.verdict);
           return html`<g class="pt" onMouseMove=${(e) => tip(e, p)} onMouseLeave=${P.hideTip} onClick=${() => onPick(p)}>
             <circle cx=${X(p[xkey])} cy=${Y(p[ykey])} r="9" fill="transparent" />
@@ -208,7 +209,7 @@
     if (!names.length) return html`<div class="muted">The plans have no resource assessment yet (it is written at plan time and filled in by collect).</div>`;
     const link = (where, text) => html`<a href=${treeHref(a, { where })} data-where=${where} title=${"Open the tree filtered to: " + where}>${text}</a>`;
     return html`<div class="tblwrap"><table class="tbl diag-tbl narrow" data-testid="verdicts">
-      <thead><tr><th>kind</th>${names.map((v) => html`<th class="num" title=${VERDICT_HELP[v] || ""}><span class="status"><i class=${"sdot " + (VERDICT_DOT[v] || "pending")}></i>${v}</span></th>`)}<th class="num">attempts</th></tr></thead>
+      <thead><tr><th>kind</th>${names.map((v) => html`<th class="num" title=${VERDICT_HELP[v] || ""}><span class="status"><i class=${"sdot " + (VERDICT_DOT[v] || "pending")}></i>${v}</span></th>`)}<th class="num">nodes</th></tr></thead>
       <tbody>
         ${kinds.map(
           (k) => html`<tr data-kind=${k.kind}><td>${k.kind}</td>
@@ -287,8 +288,11 @@
       ${pagetitle("Resources", "were the allocations right, and what should the next run ask for")}
       <section class="card pad diag-sec">
         <h3 class="diag-h3">Verdicts</h3>
-        <p class="muted">The resource assessment of the plans, one row per attempt. A count opens the tree filtered to those nodes.</p>
+        <p class="muted">The resource assessment of the plans: each node once, by its latest attempt that ran. A count opens the tree filtered to those nodes.</p>
         <${Verdicts} data=${data} a=${a} />
+        ${Object.keys(data.earlier_verdicts || {}).length
+          ? html`<p class="muted" data-testid="earlier-verdicts">Earlier attempts, since retried: ${Object.entries(data.earlier_verdicts).map(([v, n]) => n + " " + v).join(", ")}.</p>`
+          : null}
       </section>
       <section class="card pad diag-sec">
         <h3 class="diag-h3">Predicted against observed</h3>
@@ -299,6 +303,7 @@
           <span class="legend-note muted">
             <svg width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="3.6" fill="var(--ink-2)" /></svg> measured
             <svg width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="3.4" fill="var(--surface)" stroke="var(--ink-2)" stroke-width="1.8" /></svg> group peak, an upper bound
+            ${data.untrusted_memory ? html`<svg width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="3.4" fill="var(--surface)" stroke="var(--ink-3)" stroke-width="1.8" /></svg> not trusted` : null}
             <svg width="14" height="12" aria-hidden="true"><line x1="2" x2="12" y1="6" y2="6" stroke="var(--ink-3)" stroke-width="2" /></svg> allocation
             <svg width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="5" fill="none" stroke="var(--s-failed)" stroke-width="2" /></svg> failed
             <svg width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="5" fill="none" stroke="var(--s-blocked)" stroke-width="2" /></svg> tight
@@ -308,6 +313,9 @@
           <${Scatter} id="scatter-time" title="Time" unit="min" points=${points} kinds=${kinds} hidden=${hidden} xkey="predicted_time_minutes" ykey="observed_time_minutes" akey="allocated_time_minutes" onPick=${pick} />
           <${Scatter} id="scatter-memory" title="Memory" unit="GB" points=${points} kinds=${kinds} hidden=${hidden} xkey="predicted_ram_gb" ykey="observed_ram_gb" akey="allocated_ram_gb" skey="max_rss_source" onPick=${pick} />
         </div>
+        ${data.untrusted_memory
+          ? html`<p class="muted" data-testid="untrusted-note">${P.fmtInt(data.untrusted_memory)} memory figure${data.untrusted_memory === 1 ? " comes" : "s come"} from Slurm for tasks shorter than twice its sampling interval, which Slurm cannot have measured (it reports about a megabyte). They are drawn hollow and gray and are left out of the suggestion below and of every largest peak.</p>`
+          : null}
         ${withGroupPeaks ? html`<p class="muted">A group peak is the largest memory of a whole group of nodes run in one job: an upper bound for any one node, not a measurement of it.</p>` : null}
       </section>
       <section class="card pad diag-sec">
@@ -323,7 +331,7 @@
       <section class="card pad diag-sec">
         <h3 class="diag-h3">Learned resource models</h3>
         ${data.models.length
-          ? html`<table class="tbl diag-tbl narrow" data-testid="models"><thead><tr><th>kind</th><th>model</th><th>fitted</th><th class="num">attempts</th></tr></thead><tbody>
+          ? html`<table class="tbl diag-tbl narrow" data-testid="models"><thead><tr><th>kind</th><th>model</th><th>fitted</th><th class="num">nodes</th></tr></thead><tbody>
               ${data.models.map((m) => html`<tr><td>${m.kind || "any"}</td><td class="mono">${m.model_id}</td><td>${m.fitted_at ? P.fmtTime(m.fitted_at) : "–"}</td><td class="num">${P.fmtInt(m.n_attempts)}</td></tr>`)}</tbody></table>`
           : html`<div class="muted" data-testid="no-models">No model has been fitted: planning uses the per-kind fallbacks of the project config.</div>`}
       </section>

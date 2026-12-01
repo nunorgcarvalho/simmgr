@@ -22,6 +22,7 @@ import yaml
 from .. import status as st
 from ..resources import round_ram_gb, round_time_minutes
 from .detail import _tsv
+from .facts import elapsed_so_far, rss_trusted
 
 CEILING_TIME_MINUTES = 540  # the user's ceiling for one job: 9 hours
 CEILING_RAM_GB = 128
@@ -94,15 +95,26 @@ def resources(project: "Project", view: "View") -> dict[str, Any]:
 
     def kind_entry(kind: str) -> dict[str, Any]:
         return kinds.setdefault(kind, {"kind": kind, "attempts": 0, "points": [], "verdicts": Counter(),
-                                       "verdict_nodes": Counter(), "cpu_hours_allocated": 0.0, "cpu_hours_used": 0.0,
+                                       "earlier_verdicts": Counter(), "verdict_nodes": Counter(), "cpu_hours_allocated": 0.0, "cpu_hours_used": 0.0,
                                        "_time": [], "_ram": [], "_ram_bound": [], "_failed_time": [],
                                        "_failed_ram": []})
 
-    # the verdict counts are those of the plans' assessment files, node rows, whatever the attempt is now
+    # each node is counted once, by the verdict of its latest real attempt (design 4.5); the verdicts
+    # of earlier attempts, since retried, are counted apart
+    latest_ids = set()
+    for node, info in facts.nodes.items():
+        latest = view.latest_attempt(node)
+        if latest is None:
+            continue
+        latest_ids.add(latest["attempt_id"])
+        if latest["attempt_id"] in facts.assessment:
+            kind_entry(info["kind"])["verdicts"][facts.verdict(latest["attempt_id"]) or "unknown"] += 1
     for aid, row in facts.assessment.items():
+        if aid in latest_ids:
+            continue
         kind = row.get("kind") or (facts.nodes.get(row.get("node_id") or "") or {}).get("kind")
         if kind:
-            kind_entry(kind)["verdicts"][row.get("verdict") or "unknown"] += 1
+            kind_entry(kind)["earlier_verdicts"][row.get("verdict") or "unknown"] += 1
     for node, info in facts.nodes.items():
         last = view.last_attempt(node)
         verdict = facts.verdict(last["attempt_id"]) if last else None
@@ -114,7 +126,7 @@ def resources(project: "Project", view: "View") -> dict[str, Any]:
         k = kind_entry(kind)
         cpus = a["allocated_cpus"] or 1
         k["cpu_hours_allocated"] += (a["allocated_time_minutes"] or 0) * cpus / 60.0
-        k["cpu_hours_used"] += (a["elapsed_seconds"] or 0) * cpus / 3600.0
+        k["cpu_hours_used"] += elapsed_so_far(a) * cpus / 3600.0
         if a["status"] not in st.FAILED and a["status"] != st.SUCCEEDED:
             continue
         k["attempts"] += 1
@@ -127,11 +139,11 @@ def resources(project: "Project", view: "View") -> dict[str, Any]:
             "allocated_time_minutes": a["allocated_time_minutes"],
             "predicted_ram_gb": _float(pred.get("predicted_ram_gb")), "observed_ram_gb": a["max_rss_gb"],
             "allocated_ram_gb": a["allocated_ram_gb"], "max_rss_source": a["max_rss_source"],
-            "verdict": facts.verdict(aid)})
+            "max_rss_trusted": rss_trusted(a), "verdict": facts.verdict(aid)})
         if a["status"] == st.SUCCEEDED:
             if observed_time is not None:
                 k["_time"].append(observed_time)
-            if a["max_rss_gb"] is not None:
+            if rss_trusted(a):  # a figure Slurm's sampler could not have measured is left out
                 (k["_ram_bound"] if a["max_rss_source"] == "group_peak" else k["_ram"]).append(a["max_rss_gb"])
         elif a["status"] == st.FAILED_TIMEOUT:
             # the node's own allocation when the plan recorded it, else the attempt's (a group's)
@@ -199,15 +211,21 @@ def resources(project: "Project", view: "View") -> dict[str, Any]:
                                                           ("ram_gb", suggestion["ram_gb"])) if value is not None}
         k["verdicts"] = dict(sorted(k["verdicts"].items()))
         k["verdict_nodes"] = dict(sorted(k["verdict_nodes"].items()))
+        k["earlier_verdicts"] = dict(sorted(k["earlier_verdicts"].items()))
         k["cpu_hours_allocated"] = round(k["cpu_hours_allocated"], 4)
         k["cpu_hours_used"] = round(k["cpu_hours_used"], 6)
         k["suggestion"] = suggestion
         out.append(k)
     totals: Counter = Counter()
+    earlier: Counter = Counter()
     for k in out:
         totals.update(k["verdicts"])
+        earlier.update(k["earlier_verdicts"])
     notice, notice_yaml = ceiling_notice(project.config, limit)
-    return {"kinds": out, "verdicts": dict(sorted(totals.items())), "ceiling": limit,
+    return {"kinds": out, "verdicts": dict(sorted(totals.items())), "earlier_verdicts": dict(sorted(earlier.items())),
+            "untrusted_memory": sum(1 for k in out for pt in k["points"]
+                                    if pt["observed_ram_gb"] is not None and not pt["max_rss_trusted"]),
+            "ceiling": limit,
             "factors": {"time": t_mult, "ram": r_mult, "min_time_minutes": min_time, "min_ram_gb": min_ram},
             "suggested_yaml": suggested_yaml(block), "ceiling_notice": notice, "ceiling_yaml": notice_yaml,
             "models": models(project)}

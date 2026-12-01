@@ -42,7 +42,7 @@
     if (!commands || !commands.length) return html`<div class="faint">Nothing to do here.</div>`;
     return html`<div>
       ${commands.map((c) => html`<div>
-        <${P.Cmd} label=${c.label} cmd=${c.command} />
+        <${P.Cmd} label=${c.label} cmd=${c.command} warning=${c.warning} />
         ${c.note ? html`<div class="faint" style=${{ fontSize: "12px", marginTop: "-2px" }}>${c.note}</div>` : null}
       </div>`)}
       <div class="faint" style=${{ fontSize: "11.5px", marginTop: "6px" }}>Version 1 runs nothing; copy a command and run it yourself.</div>
@@ -251,7 +251,9 @@
           <dt>Slurm job</dt><dd>${t.slurm_job_id ? html`<${P.IdChip} id=${t.slurm_job_id + (t.slurm_array_task_id ? "_" + t.slurm_array_task_id : "")} n=${24} />` : "–"}</dd>
           <dt>time</dt><dd><${P.UseBar} used=${u.elapsed_seconds} alloc=${al.time_minutes ? al.time_minutes * 60 : null} fmt=${P.fmtDur} width=${120} /></dd>
           <dt>memory</dt><dd><${P.UseBar} used=${u.max_rss_gb} alloc=${al.ram_gb} fmt=${P.fmtGB} width=${120} />
-            ${u.max_rss_source && u.max_rss_source !== "unavailable"
+            ${u.max_rss_trusted === false && u.max_rss_gb !== null && u.max_rss_gb !== undefined
+              ? html` <span class="tag" title="Slurm's figure for a task shorter than twice its sampling interval: not a measurement, and not used for peaks or suggestions">not trusted</span>`
+              : u.max_rss_source && u.max_rss_source !== "unavailable"
               ? html` <span class="tag" title=${u.max_rss_source === "group_peak" ? "the peak of the whole group: an upper bound, not a measurement of this node" : "measured by " + u.max_rss_source}>from ${u.max_rss_source}</span>`
               : u.max_rss_gb === null || u.max_rss_gb === undefined ? html` <span class="faint" title="neither the worker nor Slurm recorded a peak for this attempt (yet)">not measured</span>` : null}</dd>
           <dt>CPUs</dt><dd>${al.cpus ?? "–"}</dd>

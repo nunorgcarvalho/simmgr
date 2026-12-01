@@ -153,6 +153,10 @@
   "/api/p/demo/tree?by=label.scenario%2Clabel.sweep%2Creplicate.population%2Ckind&path=%5B%5D&unit=node&where=kind%3Dmeasure+and+verdict%3Doom": {
    "file": "tree_purpose_failed.json",
    "schema": "tree.schema.json"
+  },
+  "/api/find?q=cc03ms": {
+   "file": "find.json",
+   "schema": "find.schema.json"
   }
  },
  "errors": {

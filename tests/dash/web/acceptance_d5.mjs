@@ -64,8 +64,8 @@ const settle = async (page) => {
   await page.waitForTimeout(150);
 };
 const CODES = ["oom", "timeout", "at_ceiling", "tool_error", "attempts_exhausted", "blocked", "finished_with_errors", "plan_partly_submitted",
-  "stale_claim", "ended_not_collected", "pending_long", "other_version", "time_capped", "sidecar_error"];
-const WITH_COMMAND = ["oom", "timeout", "tool_error", "attempts_exhausted", "plan_partly_submitted", "stale_claim", "ended_not_collected", "other_version"];
+  "stale_claim", "pending_long", "other_version", "time_capped", "sidecar_error"];
+const WITH_COMMAND = ["oom", "timeout", "tool_error", "attempts_exhausted", "plan_partly_submitted", "stale_claim", "other_version"];
 
 async function fixtureChecks(browser, base, requests, errors) {
   const ctx = await browser.newContext({ viewport: { width: 1600, height: 1000 } });

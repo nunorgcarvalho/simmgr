@@ -118,7 +118,7 @@
       <button class="btn small" onClick=${() => setOpen(!open)} aria-expanded=${open}><${P.Icon} name="terminal" size=${13} /> Commands</button>
       ${open
         ? html`<div class="menu" style=${{ left: "auto", right: 0, width: "520px", padding: "6px 10px" }}>
-            ${commands.map((c) => html`<${P.Cmd} label=${c.label} cmd=${c.command} />`)}
+            ${commands.map((c) => html`<${P.Cmd} label=${c.label} cmd=${c.command} warning=${c.warning} />`)}
             <div class="faint" style=${{ fontSize: "11.5px", margin: "6px 0 2px" }}>Version 1 runs nothing: copy a command and run it yourself.</div>
           </div>`
         : null}
@@ -299,7 +299,7 @@
     { id: "done", label: "done", cls: "num" },
     { id: "running", label: "run", cls: "num c-run" },
     { id: "failed", label: "fail", cls: "num" },
-    { id: "time", label: "time", cls: "num c-time" },
+    { id: "time", label: "CPU time", cls: "num c-time" },
     { id: "peak", label: "peak", cls: "num c-peak" },
     { id: "change", label: "last change", cls: "num c-change" },
     { id: "problems", label: "problems", cls: "num" },
@@ -310,7 +310,7 @@
       case "done": return c.done || 0;
       case "running": return c.running || 0;
       case "failed": return c.failed || 0;
-      case "time": return r.elapsed_seconds || 0;
+      case "time": return r.used_cpu_hours || 0;
       case "peak": return r.peak_rss_gb || 0;
       case "change": return r.last_change || "";
       case "problems": return r.problems || 0;
@@ -428,7 +428,7 @@
         <td class="num">${P.fmtInt(c.done || 0)}<span class="faint"> / ${P.fmtInt(c.total)}</span></td>
         <td class=${"num c-run" + (c.running ? "" : " zero")}>${P.fmtInt(c.running || 0)}</td>
         <td class=${"num" + (c.failed ? " failn" : " zero")}>${P.fmtInt(c.failed || 0)}</td>
-        <td class="num c-time" title=${r.used_cpu_hours !== undefined ? P.fmtCpuH(r.used_cpu_hours) + " of " + P.fmtCpuH(r.allocated_cpu_hours) + " allocated" : ""}>${P.fmtHours(r.elapsed_seconds)}</td>
+        <td class="num c-time" title=${r.used_cpu_hours !== undefined ? "CPU time used, including the time so far of running attempts: " + P.fmtCpuH(r.used_cpu_hours) + " of " + P.fmtCpuH(r.allocated_cpu_hours) + " allocated" : ""}>${r.used_cpu_hours !== undefined ? P.fmtHours(r.used_cpu_hours * 3600) : P.fmtHours(r.elapsed_seconds)}</td>
         <td class="num c-peak">${P.fmtGB(r.peak_rss_gb)}</td>
         <td class="num c-change faint">${r.last_change ? P.fmtAgo(r.last_change) : "–"}</td>
         <td class="num">${r.problems ? html`<span class="probn">${r.problems}</span>` : html`<span class="zero">0</span>`}</td>
@@ -453,6 +453,14 @@
     return html`<${Level} ctx=${ctx} data=${r.data} rel=${rel} depth=${depth} />`;
   }
 
+  /** A node named by what tells it apart (design 3.3): its kind, then the label and replicate values
+   * that the tree's levels do not already fix; its short id follows in gray. */
+  function leafName(l, by) {
+    const fixed = new Set(by || []);
+    const parts = (l.facets || []).filter(([d]) => !fixed.has(d)).map(([d, v]) => dimName(d).replace(/^replicate /, "rep ") + " " + v);
+    return [l.kind].concat(parts.slice(0, 3)).join(" · ");
+  }
+
   function NodeLeaf({ ctx, l, depth }) {
     const { a } = ctx;
     const sel = a.node === l.node && (!l.study || !a.study || a.study === l.study);
@@ -460,8 +468,9 @@
     const la = l.latest_attempt;
     return html`<tr class=${"leaf" + (sel ? " sel" : "")} data-node=${l.node} style=${{ cursor: "pointer" }} onClick=${open}>
       <td><div class="namecell" style=${{ paddingLeft: depth * 18 + 24 + "px" }}>
-        <span class="nm" role="button" tabindex="0" title=${l.node} onKeyDown=${(e) => e.key === "Enter" && open()}>${P.short(l.node, 12)}</span>
-        <span class="faint leafmeta" title=${(l.role || l.kind) + (l.study ? " in study " + l.study : "")}>${l.role || l.kind}${l.study ? " · study " + P.short(l.study) : ""}</span>
+        <span class="nm leafname" role="button" tabindex="0" title=${l.node + " · " + (l.role || l.kind) + (l.study ? " in study " + l.study : "")}
+          onKeyDown=${(e) => e.key === "Enter" && open()}>${leafName(l, ctx.q.by)}</span>
+        <span class="faint mono leafmeta">${P.short(l.node, 10)}</span>
       </div></td>
       <td class="barcell"><${P.Status} status=${l.status} group=${l.state} live=${l.live} /></td>
       <td class="num faint" title="attempts">${l.attempts ? l.attempts + " att." : "no att."}</td>

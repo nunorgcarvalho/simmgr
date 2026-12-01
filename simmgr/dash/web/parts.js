@@ -348,9 +348,10 @@
     return html`<a href=${href} target="_blank" rel="noopener">${label} <${Icon} name="external" size=${11} /></a>`;
   }
   /** A command to copy (version 1 runs nothing, design section 6). */
-  function Cmd({ cmd, label }) {
+  function Cmd({ cmd, label, warning }) {
     return html`<div>
       ${label ? html`<div class="cmd-label">${label}</div>` : null}
+      ${warning ? html`<div class="cmd-warning" data-testid="cmd-warning">${warning}</div>` : null}
       <div class="cmd"><code>${cmd}</code><${Copy} text=${cmd} label="command" /></div>
     </div>`;
   }

@@ -221,6 +221,23 @@
           "items": {
             "$ref": "common.schema.json#/$defs/sidecar_error"
           }
+        },
+        "not_collected": {
+          "type": "object",
+          "description": "nodes whose live status the registry does not hold yet (design 2.4), and the collect command",
+          "properties": {
+            "count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "command": {
+              "$ref": "common.schema.json#/$defs/command"
+            }
+          },
+          "required": [
+            "count",
+            "command"
+          ]
         }
       },
       "required": [

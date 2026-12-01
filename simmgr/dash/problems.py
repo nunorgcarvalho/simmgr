@@ -6,8 +6,11 @@ the registry, the plans, the claims and the live overlay show. Every row names t
 
 Rows of 4.1 found here: ``oom``, ``timeout``, ``at_ceiling``, ``tool_error`` (simulator, validation,
 node, unknown, group failure, submission), ``attempts_exhausted``, ``blocked``,
-``finished_with_errors``, ``plan_partly_submitted``, ``stale_claim``, ``ended_not_collected``,
+``finished_with_errors``, ``plan_partly_submitted``, ``stale_claim``,
 ``pending_long``, ``other_version``, ``time_capped`` and ``sidecar_error``.
+
+Nodes that ended but are not collected yet are not a problem: being behind is a matter of freshness,
+shown beside the registry's age (:func:`not_collected`, design 2.4).
 
 A node is judged by its *latest real attempt*, so a past timeout that was retried and is now queued
 or running is not a problem. Each failed node lands in exactly one row, decided by simmgr's own
@@ -39,7 +42,6 @@ if TYPE_CHECKING:
 MAX_NODES = 50
 ERROR_LINES = 3  # last lines of the error file shown for a failure that needs a look
 WHERE_NODES = 20  # at most this many nodes are named in a generated --where expression
-ENDED_NOT_COLLECTED_MINUTES = 10
 PENDING_LONG_MINUTES = 60
 
 TOOL_ERRORS = st.FAILED - {st.FAILED_OOM, st.FAILED_TIMEOUT}
@@ -265,20 +267,6 @@ def project_problems(view: "View", project_id: str, config_path: str, nodes_dir:
                              "command": f"simmgr run-node --project-config {_q(config_path)} --node {stale[0]}",
                              "note": None}))
 
-    ended = []
-    for node in view.overlay.nodes:
-        latest = view.latest_attempt(node)
-        if latest and latest["_live"] and latest["status"] not in st.ACTIVE:
-            age = _minutes_since(latest.get("ended_at"), now)
-            if age is None or age > ENDED_NOT_COLLECTED_MINUTES:
-                ended.append(node)
-    if ended:
-        out.append(_row(project_id, "ended_not_collected", "Ended, not collected",
-                        f"{len(ended)} node(s) ended more than {ENDED_NOT_COLLECTED_MINUTES} minutes ago and the "
-                        "registry does not know yet.", "info", ended, None,
-                        {"label": "Collect", "command": f"simmgr collect --project-config {_q(config_path)}",
-                         "note": None}))
-
     pending = [j for j in queue_jobs if j.get("state") == "PENDING" and (j.get("pending_minutes") or 0) > PENDING_LONG_MINUTES]
     if pending:
         reasons = sorted({j.get("reason") or "?" for j in pending})
@@ -320,6 +308,9 @@ def project_problems(view: "View", project_id: str, config_path: str, nodes_dir:
 
     severity = {"error": 0, "warning": 1, "info": 2}
     out.sort(key=lambda r: (severity[r["severity"]], -r["count"], r["code"]))
+    for row in out:
+        add_config_warning(row.get("command"), view, config_path, row.get("nodes") or ())
+        row["names"] = node_names(view, row.get("nodes") or [])
     return out
 
 
@@ -397,4 +388,91 @@ def _stale_claims(view: "View", nodes_dir: Path) -> list[str]:
         claim = claim_state(nodes_dir, node)
         if claim and claim["stale"]:
             out.append(node)
+    return out
+
+
+def not_collected(view: "View", config_path: str) -> dict[str, Any]:
+    """What the live overlay holds that the registry does not yet (design 2.4): how many nodes, and
+    the command that records it. Shown with the registry's age, not as a problem."""
+    count = sum(1 for n in view.overlay.nodes if n in view.facts.nodes)
+    return {"count": count, "command": {"label": "Collect (records what Slurm and the logs show; safe with any of the "
+                                                 "project's configs)",
+                                        "command": f"simmgr collect --project-config {_q(config_path)}", "note": None,
+                                        "warning": None}}
+
+
+CONFIG_SENSITIVE = ("simmgr plan", "simmgr submit", "simmgr run-node")
+
+
+def _same_path(a: str, b: str) -> bool:
+    try:
+        return Path(a).expanduser().resolve() == Path(b).expanduser().resolve()
+    except (OSError, RuntimeError):
+        return a == b
+
+
+def _paths_text(paths: list[str], most: int = 4) -> str:
+    """Config paths, short: those in one directory as ``dir/{a.yaml, b.yaml}``."""
+    shown = paths[:most]
+    more = ", ..." if len(paths) > most else ""
+    parents = {str(Path(x).parent) for x in shown}
+    if len(shown) > 1 and len(parents) == 1:
+        return f"{parents.pop()}/{{{', '.join(Path(x).name for x in shown)}{more}}}"
+    return ", ".join(shown) + more
+
+
+def config_warning(view: "View", config_path: str, nodes: Iterable[str] = ()) -> str | None:
+    """For a command that plans, submits or runs nodes: a caution when the project's plans were made
+    with configs other than ``config_path`` (design 3.5). The pilot, for one, has a config per cost
+    class, each with its own Slurm setup, code path and resource fallbacks, so a node must be planned
+    with the config of its sheet. Names the nodes' sheets and the config of their latest plans.
+    Until ``simmgr plan`` records its config (version 2), a plan's config is read from its
+    ``sbatch_commands.sh``."""
+    facts = view.facts
+    used = sorted({p["config"] for p in facts.plans.values() if p.get("config")})
+    if not used or all(_same_path(c, config_path) for c in used):
+        return None
+    nodes = list(nodes)
+    sheets = sorted({facts.studies[s]["sheet_name"] or facts.studies[s]["sheet_id"] for n in nodes
+                     for s in facts.node_studies.get(n, ()) if s in facts.studies})
+    planned = sorted({facts.plans[a["plan_id"]]["config"] for n in nodes
+                      if (a := view.latest_attempt(n)) and a.get("plan_id") in facts.plans
+                      and facts.plans[a["plan_id"]].get("config")})
+    text = (f"This project was planned with {len(used)} config{'s' if len(used) > 1 else ''} other than the one named here; "
+            "use the config the sheet was planned with")
+    if sheets:
+        text += " (sheet" + ("s " if len(sheets) > 1 else " ") + ", ".join(sheets[:4]) + (", ..." if len(sheets) > 4 else "") + ")"
+    if planned:
+        text += ". The latest plan of " + ("these nodes" if len(nodes) > 1 else "this node") + " used " + \
+            _paths_text(planned, 3)
+    elif not nodes:
+        text += ". The configs in use: " + _paths_text(used, 8)
+    return text + "."
+
+
+def add_config_warning(command: dict[str, Any] | None, view: "View", config_path: str, nodes: Iterable[str] = ()) -> None:
+    """Set ``command["warning"]`` for a command that plans, submits or runs nodes (``collect`` is safe
+    with any of a project's configs and gets none)."""
+    if command and str(command.get("command", "")).startswith(CONFIG_SENSITIVE):
+        command["warning"] = config_warning(view, config_path, nodes)
+
+
+def node_names(view: "View", nodes: list[str]) -> dict[str, str]:
+    """A name per node by what distinguishes it (design 3.3): its kind, then the label and replicate
+    values that differ between these nodes ("measure · draw traits 17"). The id is shown beside it."""
+    from .tree import facets
+
+    if not nodes:
+        return {}
+    facts = view.facts
+    each = {n: dict((k, v) for k, v in facets(view, n)) for n in nodes if n in facts.nodes}
+    keys = sorted({k for f in each.values() for k in f})
+    varying = [k for k in keys if len({repr(f.get(k)) for f in each.values()}) > 1]
+    out = {}
+    for n, f in each.items():
+        parts = [facts.nodes[n]["kind"]]
+        for k in varying[:3]:
+            if f.get(k) is not None:
+                parts.append(f"{k.split('.', 1)[1]} {f[k]}")
+        out[n] = " · ".join(parts)
     return out

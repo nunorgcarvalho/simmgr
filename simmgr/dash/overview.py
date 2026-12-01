@@ -12,8 +12,8 @@ from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any, Iterable
 
 from .. import status as st
-from .facts import counts_of
-from .problems import project_problems
+from .facts import counts_of, rss_trusted
+from .problems import config_warning, not_collected, project_problems
 from .tree import PRESETS
 
 if TYPE_CHECKING:
@@ -136,7 +136,7 @@ def summary(project: "Project", view: "View", slurm: "SlurmWatch | None") -> dic
     peak_alloc = None
     if peak_node:
         for a in view.attempts_of(peak_node):
-            if a["max_rss_gb"] == peak:
+            if rss_trusted(a) and a["max_rss_gb"] == peak:
                 peak_alloc = a["allocated_ram_gb"]
     used_text = f"{used:.1f} CPU h of {alloc:.1f} allocated"
     if peak is not None:
@@ -152,6 +152,7 @@ def summary(project: "Project", view: "View", slurm: "SlurmWatch | None") -> dic
         "live": sum(1 for n in facts.nodes if view.live(n)),
         "now": {"running": len(running), "queued": len(queued), "longest_running": longest, "waiting_on": waiting_on,
                 "text": now_text},
+        "not_collected": not_collected(view, project.config_path),
         "problems": {"count": sum(by_code.values()), "by_code": by_code, "info": sum(info_by_code.values()),
                      "info_by_code": info_by_code, "text": problems_text},
         "used": {"cpu_hours_used": round(used, 4), "cpu_hours_allocated": round(alloc, 4), "largest_peak_gb": peak,
@@ -161,7 +162,8 @@ def summary(project: "Project", view: "View", slurm: "SlurmWatch | None") -> dic
         "commands": [{"label": "Collect (updates the registry from Slurm and the logs)",
                       "command": f"simmgr collect --project-config {cfg}", "note": None},
                      {"label": "Plan what is ready", "command": f"simmgr plan --project-config {cfg} --chain",
-                      "note": "writes a plan; submit it with simmgr submit once checked"},
+                      "note": "writes a plan; submit it with simmgr submit once checked",
+                      "warning": config_warning(view, project.config_path)},
                      {"label": "List failed nodes", "command": f"simmgr select --project-config {cfg} --where status=failed",
                       "note": None}],
         "sidecar_errors": [{"file": p.path, "line": p.line, "message": p.message} for p in project.sidecars().problems],
@@ -323,3 +325,55 @@ def all_problems(projects: "Projects", slurm: "SlurmWatch | None") -> dict[str, 
 
 __all__: Iterable[str] = ["summary", "project_row", "projects_page", "queue_page", "results", "all_problems",
                           "hierarchies"]
+
+
+FIND_LIMIT = 20
+
+
+def find(projects: "Projects", text: str) -> dict[str, Any]:
+    """The search box of the top bar (design 3.2): what ``text`` names, across projects. A node by a
+    prefix of its id, a study by a prefix of its id, an attempt by its Slurm job id (``123`` or
+    ``123_4``), a sheet by its name (or a part of it). Each match says where it opens."""
+    from .problems import node_names
+    from .projects import ProjectUnreadable
+
+    q = (text or "").strip()
+    out: list[dict[str, Any]] = []
+    if len(q) < 3:
+        return {"q": q, "matches": [], "truncated": False}
+    job, _, task = q.partition("_")
+    for project in projects:
+        try:
+            view = project.view()
+        except ProjectUnreadable:
+            continue
+        facts = view.facts
+        nodes = sorted(n for n in facts.nodes if n.startswith(q))
+        names = node_names(view, nodes[:FIND_LIMIT])
+        for n in nodes[:FIND_LIMIT]:
+            out.append({"project": project.id, "type": "node", "id": n, "label": names.get(n) or facts.nodes[n]["kind"],
+                        "state": view.state(n), "target": {"node": n}})
+        for sid in sorted(s for s in facts.studies if s.startswith(q))[:FIND_LIMIT]:
+            st_ = facts.studies[sid]
+            out.append({"project": project.id, "type": "study", "id": sid, "label": st_["sheet_name"] or st_["sheet_id"],
+                        "state": None, "target": {"study": sid}})
+        if job.isdigit():
+            for aid, a in facts.attempts.items():
+                if str(a.get("slurm_job_id") or "") == job and (not task or str(a.get("slurm_array_task_id") or "") == task):
+                    out.append({"project": project.id, "type": "attempt", "id": aid,
+                                "label": f"{facts.nodes[a['node_id']]['kind']} attempt {a['attempt']} · job {job}"
+                                         + (f"_{a['slurm_array_task_id']}" if a.get("slurm_array_task_id") not in (None, "") else ""),
+                                "state": state_of_attempt(view, aid), "target": {"node": a["node_id"], "attempt": aid}})
+        low = q.lower()
+        for sheet in sorted(facts.sheets.values(), key=lambda x: x.get("name") or ""):
+            name = sheet.get("name") or ""
+            if low in name.lower() or sheet["sheet_id"].startswith(q):
+                out.append({"project": project.id, "type": "sheet", "id": sheet["sheet_id"], "label": name,
+                            "state": None, "target": {"where": f"sheet={name or sheet['sheet_id']}"}})
+    return {"q": q, "matches": out[:FIND_LIMIT], "truncated": len(out) > FIND_LIMIT}
+
+
+def state_of_attempt(view: "View", attempt_id: str) -> str:
+    from .facts import state_of
+
+    return state_of(view.attempt(attempt_id)["status"])

@@ -104,6 +104,13 @@
             "string",
             "null"
           ]
+        },
+        "warning": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "a caution to read before running it (for example which config to use)"
         }
       },
       "required": [
@@ -206,6 +213,9 @@
             "string",
             "null"
           ]
+        },
+        "max_rss_trusted": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -560,6 +570,21 @@
             "string",
             "null"
           ]
+        },
+        "facets": {
+          "type": "array",
+          "description": "what tells this node apart: the study's labels and replicate indices, as [dimension, value] pairs (design 3.3, names)",
+          "items": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {}
+            ],
+            "minItems": 2,
+            "maxItems": 2
+          }
         }
       },
       "required": [
@@ -650,6 +675,13 @@
             "string",
             "null"
           ]
+        },
+        "names": {
+          "type": "object",
+          "description": "per node named in the row: its kind and the facets that differ between the row's nodes",
+          "additionalProperties": {
+            "type": "string"
+          }
         }
       },
       "required": [

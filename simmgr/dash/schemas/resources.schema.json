@@ -84,6 +84,10 @@
                         "string",
                         "null"
                       ]
+                    },
+                    "max_rss_trusted": {
+                      "type": "boolean",
+                      "description": "false for a Slurm figure of a task shorter than twice the sampling interval (drawn hollow, not used)"
                     }
                   },
                   "required": [
@@ -237,6 +241,14 @@
                   "minimum": 0
                 },
                 "description": "nodes whose latest attempt has the verdict (what the tree's verdict filter selects)"
+              },
+              "earlier_verdicts": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "description": "verdicts of attempts that are no longer their node's latest real attempt"
               }
             },
             "required": [
@@ -349,6 +361,17 @@
         "ceiling_yaml": {
           "type": "string",
           "description": "the lines to change, when ceiling_notice is set"
+        },
+        "earlier_verdicts": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "untrusted_memory": {
+          "type": "integer",
+          "minimum": 0
         }
       },
       "required": [

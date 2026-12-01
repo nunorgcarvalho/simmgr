@@ -1,0 +1,27 @@
+{
+ "q": "cc03ms",
+ "truncated": false,
+ "matches": [
+  {
+   "project": "demo",
+   "type": "node",
+   "id": "cc03msr000000003",
+   "label": "measure",
+   "state": "failed",
+   "target": {
+    "node": "cc03msr000000003"
+   }
+  },
+  {
+   "project": "demo",
+   "type": "attempt",
+   "id": "cc03msr000000003_a1",
+   "label": "measure attempt 1",
+   "state": "failed",
+   "target": {
+    "node": "cc03msr000000003",
+    "attempt": "cc03msr000000003_a1"
+   }
+  }
+ ]
+}

@@ -114,6 +114,10 @@ def create_app(projects: Projects, token: str | None = None, slurm: SlurmWatch |
     def api_all_problems(request: Request):
         return _json_response(request, overview.all_problems(projects, slurm))
 
+    @app.get("/api/find")
+    def api_find(request: Request, q: str = ""):
+        return _json_response(request, overview.find(projects, q))
+
     @app.get("/api/changed")
     def api_changed(request: Request, since: str | None = None):
         """Which projects changed since the client's last answer. ``since`` is the ``fingerprints``

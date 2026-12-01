@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://simmgr.invalid/dash/schemas/find.schema.json",
+  "description": "GET /api/find?q=: what the top bar's search text names, across projects (design 3.2).",
+  "type": "object",
+  "properties": {
+    "q": {"type": "string"},
+    "truncated": {"type": "boolean"},
+    "matches": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "project": {"type": "string"},
+          "type": {"enum": ["node", "study", "attempt", "sheet"]},
+          "id": {"type": "string"},
+          "label": {"type": "string"},
+          "state": {"type": ["string", "null"]},
+          "target": {
+            "type": "object",
+            "description": "the address fields that open it: node, study, attempt, or a tree filter (where)",
+            "properties": {"node": {"type": "string"}, "study": {"type": "string"}, "attempt": {"type": "string"}, "where": {"type": "string"}},
+            "additionalProperties": false
+          }
+        },
+        "required": ["project", "type", "id", "label", "state", "target"]
+      }
+    }
+  },
+  "required": ["q", "matches", "truncated"]
+}

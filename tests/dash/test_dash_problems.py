@@ -123,7 +123,7 @@ def test_one_instance_of_each_problem_lists_with_its_command(planted) -> None:
                             config=project.config)
     codes = by_code(rows)
     assert {"oom", "timeout", "at_ceiling", "tool_error", "attempts_exhausted", "blocked", "finished_with_errors",
-            "plan_partly_submitted", "stale_claim", "ended_not_collected", "pending_long", "other_version",
+            "plan_partly_submitted", "stale_claim", "pending_long", "other_version",
             "time_capped", "sidecar_error"} <= set(codes), sorted(codes)
     one = lambda code: [r for r in codes[code]]
     # each failed node lands in exactly one row
@@ -138,13 +138,17 @@ def test_one_instance_of_each_problem_lists_with_its_command(planted) -> None:
     assert one("blocked")[0]["nodes"] == [nodes["blocked"]]
     assert one("finished_with_errors")[0]["nodes"] == [nodes["errors"]]
     assert one("stale_claim")[0]["nodes"] == [nodes["stale"]]
-    assert nodes["ended"] in one("ended_not_collected")[0]["nodes"]
+    # an ended node not yet collected is not a problem: it is counted beside the registry's age
+    assert "ended_not_collected" not in codes and all(nodes["ended"] not in r["nodes"] for r in rows)
+    from simmgr.dash.problems import not_collected
+    behind = not_collected(view, project.config_path)
+    assert behind["count"] >= 1 and behind["command"]["command"].startswith("simmgr collect ")
     assert one("time_capped")[0]["nodes"] == [nodes["capped"]]
     assert sorted(one("other_version")[0]["nodes"]) == sorted([nodes["old_a"], nodes["old_b"]])
     assert one("pending_long")[0]["count"] == 1
     # the commands the design lists
     for code in ("oom", "timeout", "tool_error", "attempts_exhausted", "plan_partly_submitted", "stale_claim",
-                 "ended_not_collected", "other_version"):
+                 "other_version"):
         assert one(code)[0]["command"] and one(code)[0]["command"]["command"].startswith(("simmgr ", "cat ")), code
     assert "--retry-policy oom" in one("oom")[0]["command"]["command"]
     assert "--retry-policy timeout" in one("timeout")[0]["command"]["command"]

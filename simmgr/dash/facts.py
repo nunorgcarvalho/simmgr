@@ -14,8 +14,11 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import shlex
 import sqlite3
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
@@ -138,6 +141,7 @@ class Facts:
             plan["dir"] = str(directory) if directory else None
             plan["json"] = _read_json(directory / "plan.json") if directory else None
             plan["wave_of_array"] = {a.get("array_id"): a.get("wave") for a in (plan["json"] or {}).get("arrays", [])}
+            plan["config"] = _plan_config(directory) if directory else None
             for row in _read_tsv(directory / "resource_assessment.tsv") if directory else []:
                 if row.get("attempt_id") and row.get("row_type") != "group":
                     f.assessment[row["attempt_id"]] = row
@@ -153,6 +157,61 @@ class Facts:
     def verdict(self, attempt_id: str | None) -> str | None:
         row = self.assessment.get(attempt_id or "")
         return (row.get("verdict") or None) if row else None
+
+
+_CONFIG_ARG = re.compile(r"--project-config(?:\s+|=)(\S+)")
+
+
+def _plan_config(directory: Path) -> str | None:
+    """The config a plan was made with, as its ``sbatch_commands.sh`` names it (one path), else None.
+    Until ``simmgr plan`` records it in ``plan.json`` (design E7), this is where it is written."""
+    try:
+        text = (directory / "sbatch_commands.sh").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    found = set()
+    for raw in _CONFIG_ARG.findall(text):
+        try:
+            found.add(shlex.split(raw)[0])
+        except ValueError:
+            found.add(raw.strip("'\""))
+    return found.pop() if len(found) == 1 else None
+
+
+def memory_interval() -> float:
+    """Slurm's memory sampling interval: the one collect read (``scontrol``), else the default. The
+    dashboard does not ask Slurm for it itself (its queries are a fixed list)."""
+    from .. import slurm
+
+    return slurm._interval_cache[0] if slurm._interval_cache else slurm.DEFAULT_ACCOUNTING_INTERVAL
+
+
+def rss_trusted(attempt: Mapping[str, Any]) -> bool:
+    """Whether an attempt's memory figure is a measurement. A figure from Slurm's accounting
+    (``slurm``, or a ``group_peak`` taken from it) of a task shorter than twice the sampling
+    interval is not: the sampler misses short tasks and reports about a megabyte (design 4.5)."""
+    from ..slurm import sacct_memory_trusted
+
+    if attempt.get("max_rss_gb") is None:
+        return False
+    if attempt.get("max_rss_source") in ("slurm", "group_peak"):
+        return sacct_memory_trusted(attempt.get("elapsed_seconds"), memory_interval())
+    return True
+
+
+def elapsed_so_far(attempt: Mapping[str, Any], now: datetime | None = None) -> float:
+    """An attempt's elapsed seconds; for one running (started, not ended), the time since it started."""
+    if attempt.get("elapsed_seconds") is not None:
+        return float(attempt["elapsed_seconds"])
+    if attempt.get("started_at") and not attempt.get("ended_at") and state_of(attempt.get("status")) == "running":
+        try:
+            then = datetime.fromisoformat(str(attempt["started_at"]).replace("Z", "+00:00"))
+        except ValueError:
+            return 0.0
+        if then.tzinfo is None:
+            then = then.replace(tzinfo=timezone.utc)
+        return max(0.0, ((now or datetime.now(timezone.utc)) - then).total_seconds())
+    return 0.0
 
 
 def _json(text: str | None, default: Any) -> Any:
@@ -265,7 +324,7 @@ class View:
             "allocated": {"time_minutes": a["allocated_time_minutes"], "ram_gb": a["allocated_ram_gb"],
                           "cpus": a["allocated_cpus"]},
             "used": {"elapsed_seconds": a["elapsed_seconds"], "max_rss_gb": a["max_rss_gb"],
-                     "max_rss_source": a["max_rss_source"]},
+                     "max_rss_source": a["max_rss_source"], "max_rss_trusted": rss_trusted(a)},
             "submitted_at": a["submitted_at"], "started_at": a["started_at"], "ended_at": a["ended_at"],
             "exit_code": a["exit_code"], "exit_reason": a["exit_reason"] or None,
             "verdict": self.facts.verdict(a["attempt_id"]),
@@ -275,6 +334,7 @@ class View:
     def node_stats(self) -> dict[str, dict[str, Any]]:
         """Per node: time used, CPU hours allocated and used, peak memory and its source, last change, problem."""
         if self._node_stats is None:
+            now = datetime.now(timezone.utc)
             out: dict[str, dict[str, Any]] = {}
             for node, info in self.facts.nodes.items():
                 elapsed = alloc = used = 0.0
@@ -283,11 +343,11 @@ class View:
                 last = info.get("updated_at")
                 for a in self.attempts_of(node):
                     cpus = a["allocated_cpus"] or 1
-                    seconds = a["elapsed_seconds"] or 0.0
+                    seconds = elapsed_so_far(a, now)
                     elapsed += seconds
                     used += seconds * cpus / 3600.0
                     alloc += (a["allocated_time_minutes"] or 0) * cpus / 60.0
-                    if a["max_rss_gb"] is not None and (peak is None or a["max_rss_gb"] > peak):
+                    if rss_trusted(a) and (peak is None or a["max_rss_gb"] > peak):
                         peak, source = a["max_rss_gb"], a["max_rss_source"]
                     for stamp in (a["ended_at"], a["started_at"], a["submitted_at"]):
                         if stamp and (last is None or stamp > last):

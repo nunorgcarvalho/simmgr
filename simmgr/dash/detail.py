@@ -15,8 +15,8 @@ from typing import TYPE_CHECKING, Any
 
 from .. import status as st
 from . import files
-from .facts import counts_of, state_of
-from .problems import _failed_ancestors, claim_state, select_command
+from .facts import counts_of, rss_trusted, state_of
+from .problems import _failed_ancestors, add_config_warning, claim_state, select_command
 from .tree import key_id
 from .where import Evaluator
 
@@ -151,7 +151,8 @@ def explain(view: "View", node: str, slurm: "SlurmWatch | None" = None) -> dict[
         if latest.get("allocated_ram_gb") is not None:
             peak = latest.get("max_rss_gb")
             details.append(f"{latest['allocated_ram_gb']:g} GB allocated" +
-                           (f", peak {peak:.2f} GB ({latest.get('max_rss_source')})" if peak is not None else ""))
+                           (f", peak {peak:.2f} GB ({latest.get('max_rss_source')})" if peak is not None and rss_trusted(latest)
+                            else ""))
         if details:
             text += " (" + "; ".join(details) + ")"
     else:
@@ -190,6 +191,8 @@ def node_commands(project: "Project", view: "View", node: str) -> list[dict[str,
         out.append({"label": "Cancel its job", "command": f"scancel {job}",
                     "note": "cancels the whole array task, which may hold other nodes of its group"})
     out.append({"label": "Show its directory", "command": f"ls -la {_q(Path(project.nodes_dir) / node)}", "note": None})
+    for command in out:
+        add_config_warning(command, view, project.config_path, [node])
     return out
 
 
@@ -437,7 +440,7 @@ def plan(project: "Project", view: "View", plan_id: str, slurm: "SlurmWatch | No
                 since = _seconds_since(m["started_at"])
                 if since is not None:
                     elapsed.append(since)
-        peaks = [m["max_rss_gb"] for m in all_attempts if m["max_rss_gb"] is not None]
+        peaks = [m["max_rss_gb"] for m in all_attempts if rss_trusted(m)]
         reasons = sorted({j["reason"] for (aj, _), j in queue.items() if job and aj == str(job) and j.get("reason")})
         wave = spec.get("wave") if isinstance(spec.get("wave"), int) else 0
         waves.setdefault(wave, []).append({

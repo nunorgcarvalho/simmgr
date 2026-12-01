@@ -432,3 +432,17 @@ input:focus { outline: 2px solid var(--focus); outline-offset: -1px; }
 .skeleton { height: 12px; border-radius: 4px; background: linear-gradient(90deg, var(--surface-2), var(--surface-3), var(--surface-2)); background-size: 200% 100%; animation: sk 1.2s infinite; }
 @keyframes sk { to { background-position: -200% 0; } }
 .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--plane); padding: 7px 14px; border-radius: 6px; font-size: 12.5px; z-index: 60; box-shadow: var(--shadow); }
+
+/* the registry is behind the live overlay (design 2.4) */
+.fresh .behind { font: inherit; color: var(--s-ink-blocked, #8a5a00); background: color-mix(in srgb, var(--s-blocked) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--s-blocked) 45%, transparent); border-radius: 10px; padding: 1px 8px; cursor: pointer; }
+.fresh .behind b { color: inherit; }
+.cmd-warning { font-size: 12px; color: var(--s-ink-blocked, #8a5a00); margin: 2px 0 4px; }
+/* a memory figure Slurm could not have measured (design 4.5) */
+.untrusted { color: var(--ink-3); text-decoration: line-through dotted; }
+.tree tr.leaf .nm.leafname { font-family: var(--font); font-size: 12.5px; }
+.topbar .search { display: flex; align-items: center; gap: 5px; margin-left: auto; margin-right: 8px; }
+.topbar .search input { width: 210px; font: inherit; font-size: 12.5px; padding: 3px 7px; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--surface); color: var(--ink); }
+.topbar .search input:focus { outline: 2px solid var(--focus); outline-offset: -1px; }
+@media (max-width: 1250px) { .topbar .search input { width: 150px; } }

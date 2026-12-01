@@ -21,7 +21,7 @@
   const mode = EXPORT ? "static" : "live";
 
   /** Features an export cannot offer; the interface hides them. */
-  const STATIC_CANNOT = new Set(["logs", "custom_levels", "filter", "refresh", "poll"]);
+  const STATIC_CANNOT = new Set(["logs", "custom_levels", "filter", "refresh", "poll", "find"]);
   function can(feature) {
     return mode === "live" || !STATIC_CANNOT.has(feature);
   }
@@ -131,6 +131,7 @@
     queue: () => get("/api/queue", {}, { fresh: true }), // Slurm's state: always asked again (the server rate-limits Slurm)
     changed: (since) => get("/api/changed", { since }, { fresh: true }),
     refresh: () => get("/api/refresh", {}, { fresh: true }),
+    find: (q) => get("/api/find", { q }, { fresh: true }),
   };
 
   /* ---------- polling: ask every 15 s whether anything changed, only while visible ---------- */

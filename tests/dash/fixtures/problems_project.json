@@ -154,25 +154,6 @@
       "project": "demo"
     },
     {
-      "code": "ended_not_collected",
-      "title": "Ended, not collected",
-      "severity": "info",
-      "count": 2,
-      "detail": "2 node(s) ended more than 10 minutes ago and the registry does not know yet.",
-      "nodes": [
-        "bb01trt000000001",
-        "cc01msr000000001"
-      ],
-      "where": null,
-      "command": {
-        "label": "Collect",
-        "command": "simmgr collect --project-config /scratch/demo/project/project_config.yaml",
-        "note": null
-      },
-      "evidence": null,
-      "project": "demo"
-    },
-    {
       "code": "pending_long",
       "title": "Pending for long",
       "severity": "info",

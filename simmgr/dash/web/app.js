@@ -198,13 +198,31 @@
     </nav>`;
   }
 
-  function Freshness({ registryAt, liveAt, onRefresh, busy }) {
+  /** The registry's age; amber, with the count and the collect command, while the live overlay holds
+   * states the registry does not (design 2.4: being behind is freshness, not a problem). */
+  function RegistryAge({ registryAt, behind, now }) {
+    const [open, setOpen] = useState(false);
+    const title = "The registry as of the last `simmgr collect`: " + P.fmtTime(registryAt);
+    if (!behind || !behind.count)
+      return html`<span title=${title}>registry <b>collected ${P.fmtAgo(registryAt, now)}</b></span>`;
+    return html`<span class="adder">
+      <button class="behind" data-testid="not-collected" aria-expanded=${open} onClick=${() => setOpen(!open)}
+        title=${title + ". " + behind.count + " node(s) have a live status the registry does not hold yet; click for the command that records it."}>
+        registry <b>collected ${P.fmtAgo(registryAt, now)}</b> · <b>${P.fmtInt(behind.count)}</b> not collected</button>
+      ${open
+        ? html`<div class="menu" style=${{ left: "auto", right: 0, width: "540px", padding: "6px 10px" }}>
+            <${P.Cmd} label=${behind.command.label} cmd=${behind.command.command} warning=${behind.command.warning} />
+            <div class="faint" style=${{ fontSize: "11.5px", margin: "6px 0 2px" }}>Until then the dashboard shows these states from Slurm and the logs, marked with a purple dot.</div>
+          </div>`
+        : null}
+    </span>`;
+  }
+
+  function Freshness({ registryAt, behind, liveAt, onRefresh, busy }) {
     const now = P.useNow(5000);
     const [cool, setCool] = useState(false);
     return html`<div class="fresh" data-testid="freshness">
-      ${registryAt !== undefined
-        ? html`<span title=${"The registry as of the last `simmgr collect`: " + P.fmtTime(registryAt)}>registry <b>collected ${P.fmtAgo(registryAt, now)}</b></span>`
-        : null}
+      ${registryAt !== undefined ? html`<${RegistryAge} registryAt=${registryAt} behind=${behind} now=${now} />` : null}
       ${liveAt !== undefined
         ? html`<span title=${"Slurm, the group logs and the completion markers, read at " + P.fmtTime(liveAt)}><i class="live-dot" style=${{ marginRight: "5px" }}></i>live <b>${liveAt ? P.fmtAgo(liveAt, now) : "off"}</b></span>`
         : null}
@@ -217,6 +235,46 @@
             }}><${P.Icon} name="refresh" /></button>`
         : html`<span class="tag" title="A snapshot written by simmgr dashboard export: nothing here updates, and logs, custom levels and the filter need the live server">static export${D.takenAt ? ", " + P.fmtTime(D.takenAt) : ""}</span>`}
     </div>`;
+  }
+
+  /** The search box (design 3.2): a node id prefix, a Slurm job id, a sheet name or a study id. One
+   * match opens at once; several are listed. */
+  function Search() {
+    const [text, setText] = useState("");
+    const [res, setRes] = useState(null);
+    const [err, setErr] = useState(null);
+    if (!D.can("find")) return null;
+    const open = (m) => {
+      setRes(null);
+      setText("");
+      const t = m.target || {};
+      go({ view: "project", pid: m.project, page: "tree", by: null, unit: null, path: [], open: [], where: t.where || "",
+           quick: [], sort: null, study: t.study || null, node: t.node || null, attempt: t.attempt || null, log: null });
+    };
+    const submit = (e) => {
+      e.preventDefault();
+      const q = text.trim();
+      if (q.length < 3) return setErr("Type at least 3 characters.");
+      setErr(null);
+      D.api.find(q).then((r) => (r.matches.length === 1 ? open(r.matches[0]) : setRes(r)), (x) => setErr(x.message));
+    };
+    const TYPE = { node: "node", study: "study", attempt: "attempt", sheet: "sheet" };
+    return html`<form class="search adder" onSubmit=${submit} role="search">
+      <span class="faint"><${P.Icon} name="search" size=${13} /></span>
+      <input type="text" data-testid="find" value=${text} spellcheck="false" aria-label="go to a node, study, Slurm job or sheet"
+        placeholder="node, job, sheet or study id" onInput=${(e) => setText(e.target.value)}
+        onKeyDown=${(e) => e.key === "Escape" && (setRes(null), setErr(null))} />
+      ${err || res
+        ? html`<div class="menu" style=${{ left: 0, width: "420px" }} data-testid="find-results">
+            ${err ? html`<div class="faint" style=${{ padding: "6px 8px" }}>${err}</div>` : null}
+            ${res && !res.matches.length ? html`<div class="faint" style=${{ padding: "6px 8px" }}>Nothing matches “${res.q}”.</div>` : null}
+            ${res ? res.matches.map((m) => html`<button role="menuitem" onClick=${() => open(m)}>
+                <span>${m.state ? html`<i class=${"sdot " + m.state}></i> ` : null}${m.label} <span class="mono faint">${P.short(m.id, 12)}</span></span>
+                <span class="faint">${TYPE[m.type]}${m.project ? " · " + m.project : ""}</span></button>`) : null}
+            ${res && res.truncated ? html`<div class="faint" style=${{ padding: "4px 8px" }}>More match; type more of the id.</div>` : null}
+          </div>`
+        : null}
+    </form>`;
   }
 
   function ThemeButton({ theme, setTheme }) {
@@ -340,9 +398,10 @@
       document.title = a.view === "project" ? (t || a.pid) + " · simmgr" : "simmgr dashboard";
     }, [a.view, a.pid, summary.data]);
 
-    let regAt, liveAt;
+    let regAt, liveAt, behind;
     if (a.view === "project" && summary.data) {
       regAt = summary.data.registry_as_of || null;
+      behind = summary.data.not_collected || null;
       liveAt = summary.data.live_as_of || null;
     } else if (a.view === "projects" && projects.data) {
       liveAt = (projects.data.queue && projects.data.queue.as_of) || projects.data.live_as_of || null;
@@ -372,7 +431,8 @@
       <header class="topbar">
         <a class="brand" href="#/" title="All projects"><${P.Logo} />simmgr</a>
         <${Crumbs} a=${crumbA} summary=${summary.data} />
-        <${Freshness} registryAt=${regAt} liveAt=${liveAt} onRefresh=${refresh} busy=${busy} />
+        <${Search} />
+        <${Freshness} registryAt=${regAt} behind=${behind} liveAt=${liveAt} onRefresh=${refresh} busy=${busy} />
         <${ThemeButton} theme=${theme} setTheme=${setTheme} />
       </header>
       <div class=${"main" + (withPanel ? " with-panel" : "")}>

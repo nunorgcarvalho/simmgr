@@ -40,9 +40,18 @@ def assessment_counts(plans_dir: Path) -> dict[str, Counter]:
 def check_page(project, page: dict) -> None:
     assert validate.errors("resources", {**project.freshness(), **page}) == []
     want = assessment_counts(Path(project.config["project_root"]) / "plans")
-    got = {k["kind"]: Counter(k["verdicts"]) for k in page["kinds"] if k["verdicts"]}
+    # each node once, by its latest real attempt; the rows of earlier attempts apart; together, every row
+    got = {k["kind"]: Counter(k["verdicts"]) + Counter(k["earlier_verdicts"]) for k in page["kinds"]
+           if k["verdicts"] or k["earlier_verdicts"]}
     assert got == want
-    assert page["verdicts"] == dict(sum(want.values(), Counter()))
+    assert Counter(page["verdicts"]) + Counter(page["earlier_verdicts"]) == sum(want.values(), Counter())
+    view = project.view()
+    for k in page["kinds"]:
+        nodes = [n for n, info in view.facts.nodes.items() if info["kind"] == k["kind"]]
+        assert sum(k["verdicts"].values()) <= len(nodes)
+        latest = Counter(view.facts.verdict(view.latest_attempt(n)["attempt_id"]) or "unknown" for n in nodes
+                         if view.latest_attempt(n) and view.latest_attempt(n)["attempt_id"] in view.facts.assessment)
+        assert Counter(k["verdicts"]) == latest
     block = yaml.safe_load(page["suggested_yaml"])  # valid YAML for a project config
     for kind in page["kinds"]:
         s = kind["suggestion"]
@@ -73,7 +82,9 @@ def test_pilot_resources_page_equals_the_assessment_files() -> None:
     project = Projects.from_file(str(PILOT_FILE), live=False).get("psgw_pilot")
     page = resources(project, project.view())
     check_page(project, page)
-    assert sum(page["verdicts"].values()) == sum(sum(c.values()) for c in assessment_counts(PILOT / "plans").values())
+    assert sum(page["verdicts"].values()) + sum(page["earlier_verdicts"].values()) == \
+        sum(sum(c.values()) for c in assessment_counts(PILOT / "plans").values())
+
 
 
 def test_the_formula_on_known_observations(tmp_path: Path) -> None:
@@ -122,6 +133,36 @@ def test_the_formula_on_known_observations(tmp_path: Path) -> None:
     assert p["at_least_ram"] is True and p["p95_ram_gb"] == 8.0 and p["ram_gb"] == 8.0 and p["statistic_ram"] == "failed allocation"
     assert p["at_least_time"] is False
     check_page(project, page)
+
+
+def test_untrusted_memory_is_left_out(tmp_path: Path) -> None:
+    """A Slurm figure of a task shorter than twice the sampling interval is drawn as not trusted and
+    used neither in the suggestion nor as the largest peak (design 4.5)."""
+    import sqlite3
+
+    from simmgr.dash.overview import summary
+
+    info = synthetic.build(tmp_path / "proj", n_pops=2, traits_per_pop=1, measures_per_trait=1, seed=5)
+    with sqlite3.connect(info["db"]) as conn:
+        conn.execute("DELETE FROM attempts")
+        pops = [r[0] for r in conn.execute("SELECT id FROM nodes WHERE kind = 'population' ORDER BY id")]
+        columns = ("attempt_id, node_id, attempt, status, plan_id, group_id, allocated_time_minutes, allocated_ram_gb, "
+                   "allocated_cpus, elapsed_seconds, max_rss_gb, max_rss_source, created_at, updated_at")
+        rows = [(pops[0], 600.0, 2.0, "slurm"), (pops[1], 5.0, 9.0, "slurm")]  # the second ran 5 s: not a measurement
+        for node, seconds, ram, source in rows:
+            conn.execute(f"INSERT INTO attempts({columns}) VALUES ({','.join('?' * 14)})",
+                         (f"{node}_a1", node, 1, st.SUCCEEDED, "plan_001", "g", 60, 16.0, 1, seconds, ram, source,
+                          synthetic.NOW, synthetic.NOW))
+            conn.execute("UPDATE nodes SET status = 'succeeded' WHERE id = ?", (node,))
+        conn.commit()
+    project = Projects.from_roots([info["root"]], live=False).get("proj")
+    view = project.view()
+    page = resources(project, view)
+    pop = next(k for k in page["kinds"] if k["kind"] == "population")
+    trust = {pt["node"]: pt["max_rss_trusted"] for pt in pop["points"]}
+    assert trust == {pops[0]: True, pops[1]: False} and page["untrusted_memory"] == 1
+    assert pop["suggestion"]["p95_ram_gb"] == 2.0 and pop["suggestion"]["n_ram"] == 1
+    assert summary(project, view, None)["used"]["largest_peak_gb"] == 2.0
 
 
 def test_ceiling_comes_from_the_configuration(tmp_path: Path) -> None:

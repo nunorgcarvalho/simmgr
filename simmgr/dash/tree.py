@@ -15,7 +15,7 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, Any, Callable, Iterable
 
-from .facts import STATE_ORDER, STATES, counts_of, empty_counts, state_of
+from .facts import STATE_ORDER, STATES, counts_of, elapsed_so_far, empty_counts, rss_trusted, state_of
 from .problems import select_command
 from .where import Evaluator
 
@@ -218,10 +218,11 @@ class Rollup:
                 by_id[aid] = state
                 counts[state] += 1
                 cpus = a["allocated_cpus"] or 1
-                elapsed += a["elapsed_seconds"] or 0.0
-                used += (a["elapsed_seconds"] or 0.0) * cpus / 3600.0
+                seconds = elapsed_so_far(a)
+                elapsed += seconds
+                used += seconds * cpus / 3600.0
                 alloc += (a["allocated_time_minutes"] or 0) * cpus / 60.0
-                if a["max_rss_gb"] is not None and (peak is None or a["max_rss_gb"] > peak):
+                if rss_trusted(a) and (peak is None or a["max_rss_gb"] > peak):
                     peak = a["max_rss_gb"]
                 for stamp in (a["ended_at"], a["started_at"], a["submitted_at"]):
                     if stamp and (last is None or stamp > last):
@@ -347,6 +348,24 @@ def level(view: "View", *, by: list[str], unit: str = "node", where: str | None 
                         "command": select_command(config_path, expression), "note": note}}
 
 
+def facets(view: "View", node: str, study: str | None = None) -> list[list[Any]]:
+    """What tells a node apart from its kind's other nodes: its study's labels and replicate indices,
+    as ``[dimension, value]`` (``["label.draw", "founders"]``, ``["replicate.population", 0]``). With no
+    study given, the values shared by every study that uses the node."""
+    facts = view.facts
+    studies = [study] if study is not None else facts.node_studies.get(node, [])
+    found: dict[str, Any] | None = None
+    for sid in studies:
+        s = facts.studies.get(sid)
+        if s is None:
+            continue
+        mine = {f"label.{k}": (v[0] if len(v) == 1 else None) for k, v in s["labels"].items()}
+        mine.update({f"replicate.{k}": v for k, v in (s["replicates"] or {}).items()})
+        mine = {k: v for k, v in mine.items() if v is not None and not isinstance(v, (list, dict))}
+        found = mine if found is None else {k: v for k, v in found.items() if mine.get(k) == v}
+    return [[k, v] for k, v in sorted((found or {}).items())]
+
+
 def leaf_row(view: "View", u: tuple) -> dict[str, Any]:
     study, node, role = u
     info = view.facts.nodes[node]
@@ -357,7 +376,8 @@ def leaf_row(view: "View", u: tuple) -> dict[str, Any]:
             "attempts": len(view.facts.node_attempts.get(node, ())),
             "latest_attempt": view.attempt_row(latest["attempt_id"]) if latest else None,
             "elapsed_seconds": stats["elapsed_seconds"], "peak_rss_gb": stats["peak_rss_gb"],
-            "peak_rss_source": stats["peak_rss_source"], "last_change": stats["last_change"], "problem": stats["problem"]}
+            "peak_rss_source": stats["peak_rss_source"], "last_change": stats["last_change"], "problem": stats["problem"],
+            "facets": facets(view, node, study)}
 
 
 _STATE_TERMS = {"done": "status=succeeded", "running": "status=running", "queued": "(status=submitted or status=submitting)",
