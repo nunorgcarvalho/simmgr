@@ -140,7 +140,7 @@ def run_node(
     info = tool.kind(node.kind)  # raises for a kind the tool does not declare
     cache = cache if cache is not None else ParentCache(0)
 
-    def emit(name: str, **fields: Any) -> None:
+    def emit(name: str, /, **fields: Any) -> None:
         node_event(nodes_dir, node.id, node.kind, name, sink, **fields)
 
     def done(outcome: str, **kw: Any) -> NodeOutcome:

@@ -205,7 +205,7 @@ def publish(
     atomic_write_json(work / MARKER_FILE, marker)  # last write inside the work directory
     final = artifact_dir(nodes_dir, node.id)
     if final.exists():
-        if is_complete(nodes_dir, node.id, "marker") and not replace:
+        if is_complete(nodes_dir, node.id) and not replace:
             raise AlreadyPublished(f"node {node.id} already has a complete artifact")
         aside = final.with_name(f"{ARTIFACT_DIR}.replaced-{uuid.uuid4().hex}")
         try:

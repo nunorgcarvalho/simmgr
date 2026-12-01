@@ -4,7 +4,8 @@ Node events go to ``nodes/<id>/events.jsonl`` (append-only, shared by every atte
 node); a group runner may also write the same events, and its own, to a group log. Every line
 has ``timestamp`` and ``event``; node events add ``node_id``, ``kind`` and the writer's
 ``host``, ``pid`` and ``slurm_job_id``. A tool reports through ``ctx.event(name, **fields)``,
-which lands here with the field values made JSON-safe (anything not JSON becomes its ``repr``).
+which lands here with the field values made JSON-safe (the identity fields below always win
+over a tool field of the same name) (anything not JSON becomes its ``repr``).
 
 Events recorded by the runner: ``skipped``, ``blocked``, ``claim_busy``, ``claimed``,
 ``started``, ``parent_loaded``, ``parent_cache_hit``, ``claim_lost``, ``succeeded``, ``failed``,
@@ -38,16 +39,16 @@ def _ok(value: Any) -> bool:
         return False
 
 
-def node_event(nodes_dir: str | Path, node_id: str, kind: str, name: str, sink: EventSink | None = None, **fields: Any) -> dict[str, Any]:
+def node_event(nodes_dir: str | Path, node_id: str, kind: str, name: str, sink: EventSink | None = None, /, **fields: Any) -> dict[str, Any]:
     """Append one event to the node's log (and to ``sink``); return the record written."""
     record = {
-        "event": name,
+        **{key: json_safe(val) for key, val in fields.items()},
+        "event": name,  # identity fields come last: a tool's own field can never overwrite them
         "node_id": node_id,
         "kind": kind,
         "host": socket.gethostname(),
         "pid": os.getpid(),
         "slurm_job_id": os.environ.get("SLURM_JOB_ID"),
-        **{key: json_safe(val) for key, val in fields.items()},
     }
     path = events_path(nodes_dir, node_id)
     path.parent.mkdir(parents=True, exist_ok=True)

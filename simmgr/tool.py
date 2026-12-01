@@ -124,7 +124,7 @@ class RunContext:
 
     node_id: str
     kind: str
-    event: Callable[..., None] = lambda name, **fields: None
+    event: Callable[..., None] = lambda name, /, **fields: None
     load: Callable[[Artifact], Any] = field(default=lambda artifact: _no_loader(artifact))
 
 
@@ -191,9 +191,10 @@ class ToolHandle:
     def plan(self, study: dict) -> list[NodeRequest]:
         return [NodeRequest.coerce(item) for item in self.tool.plan(study)]
 
-    def run(self, kind: str, spec: dict, inputs: Mapping[str, Artifact], out: Path, ctx: RunContext) -> None:
+    def run(self, kind: str, spec: dict, inputs: Mapping[str, Artifact], out: Path, ctx: RunContext) -> Any:
+        """Run the tool; the return value (``None``, or a summary mapping) is passed through."""
         self.kind(kind)
-        self.tool.run(kind, spec, inputs, out, ctx)
+        return self.tool.run(kind, spec, inputs, out, ctx)
 
     def load(self, kind: str, artifact: Artifact) -> Any:
         if not self.can_load:
