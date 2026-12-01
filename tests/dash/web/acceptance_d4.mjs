@@ -238,7 +238,7 @@ async function main() {
     }
 
     await step("network", async () => {
-      const own = new Set(["/", "/index.html", "/style.css", "/plans.css", "/data.js", "/parts.js", "/app.js", "/tree.js", "/node.js", "/plans.js", "/queue.js",
+      const own = new Set(["/", "/index.html", "/style.css", "/plans.css", "/data.js", "/parts.js", "/app.js", "/tree.js", "/node.js", "/plans.js", "/queue.js", "/diagnostics.js", "/diagnostics.css",
         "/vendor/preact.umd.js", "/vendor/preact-hooks.umd.js", "/vendor/htm.umd.js"]);
       const bad = requests.filter((u) => {
         if (u.startsWith("data:")) return false;
