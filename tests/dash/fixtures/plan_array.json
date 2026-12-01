@@ -1,0 +1,134 @@
+{
+ "project": "demo",
+ "fingerprint": "r929792-1764614848.0-plan_002-g1764615100.0",
+ "registry_as_of": "2026-12-01T18:47:28+00:00",
+ "live_as_of": "2026-12-01T19:02:10+00:00",
+ "plan_id": "plan_001",
+ "array_id": "array_003",
+ "slurm_job_id": "61433626",
+ "groups": [
+  {
+   "index": 1,
+   "group_id": "group_00005",
+   "state": "done",
+   "slurm_state": "COMPLETED",
+   "live": false,
+   "attempts": [
+    {
+     "attempt_id": "cc01msr000000001_a1",
+     "node": "cc01msr000000001",
+     "kind": "measure",
+     "attempt": 1,
+     "status": "succeeded",
+     "state": "done",
+     "live": false,
+     "live_note": null,
+     "plan": "plan_001",
+     "wave": 2,
+     "array": "array_003",
+     "group_id": "group_00005",
+     "slurm_job_id": "61433626",
+     "slurm_array_task_id": "1",
+     "allocated": {
+      "time_minutes": 10,
+      "ram_gb": 4.0,
+      "cpus": 1
+     },
+     "used": {
+      "elapsed_seconds": 31.0,
+      "max_rss_gb": 0.9,
+      "max_rss_source": "slurm"
+     },
+     "submitted_at": "2026-12-01T18:13:36+00:00",
+     "started_at": "2026-12-01T18:19:00+00:00",
+     "ended_at": "2026-12-01T18:21:02+00:00",
+     "exit_code": 0,
+     "exit_reason": null,
+     "verdict": "ok"
+    }
+   ]
+  },
+  {
+   "index": 2,
+   "group_id": "group_00006",
+   "state": "done",
+   "slurm_state": "COMPLETED",
+   "live": false,
+   "attempts": [
+    {
+     "attempt_id": "cc02msr000000002_a1",
+     "node": "cc02msr000000002",
+     "kind": "measure",
+     "attempt": 1,
+     "status": "succeeded",
+     "state": "done",
+     "live": false,
+     "live_note": null,
+     "plan": "plan_001",
+     "wave": 2,
+     "array": "array_003",
+     "group_id": "group_00006",
+     "slurm_job_id": "61433626",
+     "slurm_array_task_id": "2",
+     "allocated": {
+      "time_minutes": 10,
+      "ram_gb": 4.0,
+      "cpus": 1
+     },
+     "used": {
+      "elapsed_seconds": 28.5,
+      "max_rss_gb": 1.1,
+      "max_rss_source": "slurm"
+     },
+     "submitted_at": "2026-12-01T18:13:36+00:00",
+     "started_at": "2026-12-01T18:19:00+00:00",
+     "ended_at": "2026-12-01T18:21:02+00:00",
+     "exit_code": 0,
+     "exit_reason": null,
+     "verdict": "ok"
+    }
+   ]
+  },
+  {
+   "index": 3,
+   "group_id": "group_00007",
+   "state": "failed",
+   "slurm_state": "OUT_OF_MEMORY",
+   "live": false,
+   "attempts": [
+    {
+     "attempt_id": "cc03msr000000003_a1",
+     "node": "cc03msr000000003",
+     "kind": "measure",
+     "attempt": 1,
+     "status": "failed_oom",
+     "state": "failed",
+     "live": false,
+     "live_note": null,
+     "plan": "plan_001",
+     "wave": 2,
+     "array": "array_003",
+     "group_id": "group_00007",
+     "slurm_job_id": "61433626",
+     "slurm_array_task_id": "3",
+     "allocated": {
+      "time_minutes": 10,
+      "ram_gb": 4.0,
+      "cpus": 1
+     },
+     "used": {
+      "elapsed_seconds": 122.0,
+      "max_rss_gb": 4.0,
+      "max_rss_source": "slurm"
+     },
+     "submitted_at": "2026-12-01T18:13:36+00:00",
+     "started_at": "2026-12-01T18:19:00+00:00",
+     "ended_at": "2026-12-01T18:21:02+00:00",
+     "exit_code": 137,
+     "exit_reason": "OUT_OF_MEMORY",
+     "verdict": "oom"
+    }
+   ]
+  }
+ ]
+}
