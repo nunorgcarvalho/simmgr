@@ -58,9 +58,98 @@
           "items": {
             "$ref": "common.schema.json#/$defs/sidecar_error"
           }
+        },
+        "by": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "the dimension the groups are of"
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": {},
+              "dimension": {
+                "type": "string"
+              },
+              "nodes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "done": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "n_records": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "n_errors": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "kinds": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string"
+                    },
+                    "nodes": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "done": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "n_records": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "n_errors": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "done",
+                    "kind",
+                    "n_errors",
+                    "n_records",
+                    "nodes"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "dimension",
+              "done",
+              "key",
+              "kinds",
+              "n_errors",
+              "n_records",
+              "nodes"
+            ]
+          },
+          "description": "per group of the first level of the tree, with the node kinds inside it"
         }
       },
       "required": [
+        "by",
+        "groups",
         "kinds",
         "panel_errors",
         "panels"

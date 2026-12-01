@@ -251,22 +251,53 @@ def queue_page(projects: "Projects", slurm: "SlurmWatch | None") -> dict[str, An
             "groups": out_groups}
 
 
-def results(project: "Project", view: "View") -> dict[str, Any]:
-    from .detail import _summary
+def results(project: "Project", view: "View", by: str | None = None, where: str | None = None) -> dict[str, Any]:
+    """Records exported and error rows per node kind and, when ``by`` names a dimension, per group of that
+    dimension (the first level of the tree) and kind, from the nodes' summaries; then the tools' panels.
 
-    kinds: dict[str, dict[str, Any]] = {}
-    for n, info in view.facts.nodes.items():
-        k = kinds.setdefault(info["kind"], {"kind": info["kind"], "nodes": 0, "done": 0, "n_records": None, "n_errors": None})
-        k["nodes"] += 1
-        if view.status(n) == st.SUCCEEDED:
-            k["done"] += 1
-            summary = _summary(view, n) or {}
+    A group counts distinct nodes, as the tree does; a node with several values of a label sits in each.
+    """
+    from . import tree
+    from .detail import _summary
+    from .where import Evaluator
+
+    facts = view.facts
+
+    def blank(kind: str) -> dict[str, Any]:
+        return {"kind": kind, "nodes": 0, "done": 0, "n_records": None, "n_errors": None}
+
+    def add(row: dict[str, Any], node: str) -> None:
+        row["nodes"] += 1
+        if view.status(node) == st.SUCCEEDED:
+            row["done"] += 1
+            summary = _summary(view, node) or {}
             for key in ("n_records", "n_errors"):
                 if isinstance(summary.get(key), int):
-                    k[key] = (k[key] or 0) + summary[key]
+                    row[key] = (row[key] or 0) + summary[key]
+
+    kinds: dict[str, dict[str, Any]] = {}
+    for n, info in facts.nodes.items():
+        add(kinds.setdefault(info["kind"], blank(info["kind"])), n)
+    groups: list[dict[str, Any]] = []
+    if by:
+        pairs = Evaluator(view, project.nodes_dir).select(where or None)
+        values = tree.dimension_function(view, by, "node")
+        members: dict[str, tuple[Any, set[str]]] = {}
+        for pair in pairs:
+            for value in values(pair):
+                members.setdefault(tree.key_id(value), (value, set()))[1].add(pair[1])
+        for key, nodes in sorted(members.values(), key=lambda kv: tree.natural(kv[0])):
+            total = blank("")
+            per_kind: dict[str, dict[str, Any]] = {}
+            for n in sorted(nodes):
+                add(total, n)
+                add(per_kind.setdefault(facts.nodes[n]["kind"], blank(facts.nodes[n]["kind"])), n)
+            del total["kind"]
+            groups.append({"key": key, "dimension": by, **total, "kinds": [per_kind[k] for k in sorted(per_kind)]})
     side = project.sidecars()
     panel_files = set(project.entry.panels)
-    return {"kinds": [kinds[k] for k in sorted(kinds)], "panels": [dict(p.data) for p in side.panels],
+    return {"kinds": [kinds[k] for k in sorted(kinds)], "by": by or None, "groups": groups,
+            "panels": [dict(p.data) for p in side.panels],
             "panel_errors": [{"file": p.path, "line": p.line, "message": p.message} for p in side.problems
                              if p.path in panel_files]}
 

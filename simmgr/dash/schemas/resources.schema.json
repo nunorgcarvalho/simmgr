@@ -106,7 +106,8 @@
                 "additionalProperties": {
                   "type": "integer",
                   "minimum": 0
-                }
+                },
+                "description": "verdict counts of the plans' resource_assessment.tsv node rows (all attempts)"
               },
               "cpu_hours_allocated": {
                 "type": "number"
@@ -121,35 +122,121 @@
                     "properties": {
                       "time_minutes": {
                         "type": [
-                          "integer",
+                          "number",
                           "null"
-                        ]
+                        ],
+                        "description": "what the config block holds: a prediction, to which simmgr plan applies the safety factor"
                       },
                       "ram_gb": {
                         "type": [
-                          "integer",
+                          "number",
                           "null"
                         ]
                       },
+                      "p95_time_minutes": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "p95_ram_gb": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "statistic_time": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "p95, max (fewer than 20 observations) or failed allocation"
+                      },
+                      "statistic_ram": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "at_least_time": {
+                        "type": "boolean"
+                      },
+                      "at_least_ram": {
+                        "type": "boolean"
+                      },
+                      "ram_upper_bound": {
+                        "type": "boolean"
+                      },
+                      "next_time_minutes": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "description": "what the next plan would request"
+                      },
+                      "next_ram_gb": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      },
+                      "capped_time": {
+                        "type": "boolean"
+                      },
+                      "capped_ram": {
+                        "type": "boolean"
+                      },
                       "n": {
                         "type": "integer",
+                        "minimum": 0,
+                        "description": "observations of time"
+                      },
+                      "n_ram": {
+                        "type": "integer",
                         "minimum": 0
+                      },
+                      "warnings": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
                       },
                       "formula": {
                         "type": "string"
                       }
                     },
                     "required": [
+                      "at_least_ram",
+                      "at_least_time",
+                      "capped_ram",
+                      "capped_time",
                       "formula",
                       "n",
+                      "n_ram",
+                      "next_ram_gb",
+                      "next_time_minutes",
+                      "p95_ram_gb",
+                      "p95_time_minutes",
                       "ram_gb",
-                      "time_minutes"
+                      "ram_upper_bound",
+                      "statistic_ram",
+                      "statistic_time",
+                      "time_minutes",
+                      "warnings"
                     ]
                   },
                   {
                     "type": "null"
                   }
                 ]
+              },
+              "verdict_nodes": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "description": "nodes whose latest attempt has the verdict (what the tree's verdict filter selects)"
               }
             },
             "required": [
@@ -159,6 +246,7 @@
               "kind",
               "points",
               "suggestion",
+              "verdict_nodes",
               "verdicts"
             ]
           }
@@ -201,12 +289,77 @@
               "n_attempts"
             ]
           }
+        },
+        "verdicts": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "ceiling": {
+          "type": "object",
+          "properties": {
+            "time_minutes": {
+              "type": "number"
+            },
+            "ram_gb": {
+              "type": "number"
+            },
+            "source": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "ram_gb",
+            "source",
+            "time_minutes"
+          ]
+        },
+        "factors": {
+          "type": "object",
+          "properties": {
+            "time": {
+              "type": "number"
+            },
+            "ram": {
+              "type": "number"
+            },
+            "min_time_minutes": {
+              "type": "number"
+            },
+            "min_ram_gb": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "min_ram_gb",
+            "min_time_minutes",
+            "ram",
+            "time"
+          ]
+        },
+        "ceiling_notice": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "set when the project's limits exceed the ceiling"
+        },
+        "ceiling_yaml": {
+          "type": "string",
+          "description": "the lines to change, when ceiling_notice is set"
         }
       },
       "required": [
+        "ceiling",
+        "ceiling_notice",
+        "ceiling_yaml",
+        "factors",
         "kinds",
         "models",
-        "suggested_yaml"
+        "suggested_yaml",
+        "verdicts"
       ],
       "title": "GET /api/p/{pid}/resources: the resources page (4.5)"
     }

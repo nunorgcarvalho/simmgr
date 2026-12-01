@@ -1,23 +1,233 @@
 {
- "generated_at": "2026-12-01T19:02:12+00:00",
- "problems": [
-  {
-   "project": "demo",
-   "code": "oom",
-   "title": "Out of memory",
-   "severity": "error",
-   "count": 1,
-   "detail": "1 node's latest attempt was killed for memory (4 GB allocated).",
-   "nodes": [
-    "cc03msr000000003"
-   ],
-   "where": "status=failed_oom",
-   "command": {
-    "label": "Retry with more memory",
-    "command": "simmgr plan --project-config /scratch/demo/project/project_config.yaml --where 'status=failed_oom' --retry-policy oom",
-    "note": "then simmgr submit with the plan id"
-   },
-   "evidence": "attempt cc03msr000000003_a1: OUT_OF_MEMORY, exit 137"
-  }
- ]
+  "generated_at": "2026-12-01T19:02:12+00:00",
+  "problems": [
+    {
+      "code": "oom",
+      "title": "Out of memory",
+      "severity": "error",
+      "count": 1,
+      "detail": "1 node(s) whose latest attempt was failed_oom.",
+      "nodes": [
+        "cc03msr000000003"
+      ],
+      "where": "status=failed_oom",
+      "command": {
+        "label": "Plan a retry (oom policy)",
+        "command": "simmgr plan --project-config /scratch/demo/project/project_config.yaml --retry-failed --nodes-file <(simmgr select --project-config /scratch/demo/project/project_config.yaml --where 'status=failed_oom') --retry-policy oom",
+        "note": "writes a plan; submit it with simmgr submit --plan <id> once checked"
+      },
+      "evidence": "attempt cc03msr000000003_a1: failed_oom, exit 137",
+      "project": "demo"
+    },
+    {
+      "code": "timeout",
+      "title": "Timed out",
+      "severity": "error",
+      "count": 1,
+      "detail": "1 node(s) whose latest attempt was failed_timeout.",
+      "nodes": [
+        "cc05msr000000005"
+      ],
+      "where": "status=failed_timeout",
+      "command": {
+        "label": "Plan a retry (timeout policy)",
+        "command": "simmgr plan --project-config /scratch/demo/project/project_config.yaml --retry-failed --nodes-file <(simmgr select --project-config /scratch/demo/project/project_config.yaml --where 'status=failed_timeout') --retry-policy timeout",
+        "note": "writes a plan; submit it with simmgr submit --plan <id> once checked"
+      },
+      "evidence": "attempt cc05msr000000005_a1: failed_timeout",
+      "project": "demo"
+    },
+    {
+      "code": "at_ceiling",
+      "title": "Failed at the ceiling",
+      "severity": "error",
+      "count": 1,
+      "detail": "1 ran out of memory at the ceiling (resources.max_ram_gb). The same request would fail the same way: raise the limit or change the node.",
+      "nodes": [
+        "cc04msr000000004"
+      ],
+      "where": "node=cc04msr000000004",
+      "command": null,
+      "evidence": "attempt cc04msr000000004_a2: failed_oom, exit 137",
+      "project": "demo"
+    },
+    {
+      "code": "tool_error",
+      "title": "Failed: failed_simulator_error",
+      "severity": "error",
+      "count": 1,
+      "detail": "1 node(s) whose latest attempt was failed_simulator_error; look at the error file first.",
+      "nodes": [
+        "cc06msr000000006"
+      ],
+      "where": "status=failed_simulator_error",
+      "command": {
+        "label": "Plan a retry",
+        "command": "simmgr plan --project-config /scratch/demo/project/project_config.yaml --retry-failed --nodes-file <(simmgr select --project-config /scratch/demo/project/project_config.yaml --where 'status=failed_simulator_error')",
+        "note": "writes a plan; submit it with simmgr submit --plan <id> once checked"
+      },
+      "evidence": "attempt cc06msr000000006_a1: failed_simulator_error, exit 1",
+      "project": "demo"
+    },
+    {
+      "code": "attempts_exhausted",
+      "title": "Attempts exhausted",
+      "severity": "error",
+      "count": 1,
+      "detail": "1 node(s) have used retry.max_attempts (3): automatic retries stop here. A single explicit retry ignores the cap; look at why they fail first.",
+      "nodes": [
+        "cc02msr000000002"
+      ],
+      "where": "node=cc02msr000000002",
+      "command": {
+        "label": "Plan a retry",
+        "command": "simmgr plan --project-config /scratch/demo/project/project_config.yaml --retry-failed --nodes-file <(simmgr select --project-config /scratch/demo/project/project_config.yaml --where 'node=cc02msr000000002')",
+        "note": "writes a plan; submit it with simmgr submit --plan <id> once checked"
+      },
+      "evidence": "attempt cc02msr000000002_a3: failed_simulator_error, exit 1",
+      "project": "demo"
+    },
+    {
+      "code": "blocked",
+      "title": "Blocked by a failed ancestor",
+      "severity": "warning",
+      "count": 2,
+      "detail": "2 node(s) held back by 1 failed ancestor(s): fix the ancestors.",
+      "nodes": [
+        "bb03trt000000003",
+        "bb04trt000000004"
+      ],
+      "where": "status=blocked",
+      "command": null,
+      "evidence": "failed ancestors: aa02pop000000002",
+      "project": "demo"
+    },
+    {
+      "code": "finished_with_errors",
+      "title": "Finished with error rows",
+      "severity": "warning",
+      "count": 1,
+      "detail": "1 node(s) succeeded with n_errors above zero in their summary.",
+      "nodes": [
+        "cc01msr000000001"
+      ],
+      "where": null,
+      "command": null,
+      "evidence": null,
+      "project": "demo"
+    },
+    {
+      "code": "plan_partly_submitted",
+      "title": "Plan plan_002 partly submitted",
+      "severity": "error",
+      "count": 3,
+      "detail": "sbatch failed for an array; the arrays before it were submitted.",
+      "nodes": [
+        "cc03msr000000003",
+        "cc04msr000000004",
+        "cc05msr000000005"
+      ],
+      "where": "plan=plan_002",
+      "command": {
+        "label": "See the plan's submission table",
+        "command": "cat /scratch/demo/project/plans/plan_002/submission.tsv",
+        "note": null
+      },
+      "project": "demo"
+    },
+    {
+      "code": "stale_claim",
+      "title": "Stale claims",
+      "severity": "warning",
+      "count": 1,
+      "detail": "1 node(s) hold a claim whose heartbeat is old; simmgr run-node breaks it.",
+      "nodes": [
+        "bb02trt000000002"
+      ],
+      "where": null,
+      "command": {
+        "label": "Run the node (breaks a stale claim)",
+        "command": "simmgr run-node --project-config /scratch/demo/project/project_config.yaml --node bb02trt000000002",
+        "note": null
+      },
+      "evidence": null,
+      "project": "demo"
+    },
+    {
+      "code": "ended_not_collected",
+      "title": "Ended, not collected",
+      "severity": "info",
+      "count": 2,
+      "detail": "2 node(s) ended more than 10 minutes ago and the registry does not know yet.",
+      "nodes": [
+        "bb01trt000000001",
+        "cc01msr000000001"
+      ],
+      "where": null,
+      "command": {
+        "label": "Collect",
+        "command": "simmgr collect --project-config /scratch/demo/project/project_config.yaml",
+        "note": null
+      },
+      "evidence": null,
+      "project": "demo"
+    },
+    {
+      "code": "pending_long",
+      "title": "Pending for long",
+      "severity": "info",
+      "count": 1,
+      "detail": "1 job(s) pending for more than 60 minutes.",
+      "nodes": [],
+      "where": null,
+      "command": null,
+      "evidence": "Slurm's reasons: Priority",
+      "project": "demo"
+    },
+    {
+      "code": "other_version",
+      "title": "Built by another version",
+      "severity": "info",
+      "count": 2,
+      "detail": "2 done node(s) record a tool version other than the newest recorded: 0.9 (now 1.0). Their artifacts still count as done.",
+      "nodes": [
+        "aa01pop000000001",
+        "aa02pop000000002"
+      ],
+      "where": "node=aa01pop000000001 or node=aa02pop000000002",
+      "command": {
+        "label": "Plan a rebuild of the other-version nodes",
+        "command": "simmgr plan --project-config /scratch/demo/project/project_config.yaml --rebuild-other-versions",
+        "note": "writes a plan; it lists the nodes it would rebuild and compares with the tool's own version"
+      },
+      "evidence": null,
+      "project": "demo"
+    },
+    {
+      "code": "time_capped",
+      "title": "Requests capped at the limit",
+      "severity": "warning",
+      "count": 1,
+      "detail": "1 for more time than the limit allows: the plan capped the request, so the node may fail at the limit. Raise the limit or split the node.",
+      "nodes": [
+        "cc05msr000000005"
+      ],
+      "where": "node=cc05msr000000005",
+      "command": null,
+      "evidence": null,
+      "project": "demo"
+    },
+    {
+      "code": "sidecar_error",
+      "title": "A sidecar file has a problem",
+      "severity": "warning",
+      "count": 1,
+      "detail": "/scratch/demo/dashboard/labels.jsonl, line 7: not valid JSON",
+      "nodes": [],
+      "where": null,
+      "command": null,
+      "evidence": null,
+      "project": "demo"
+    }
+  ]
 }

@@ -1,173 +1,242 @@
 {
- "project": "demo",
- "fingerprint": "r929792-1764614848.0-plan_002-g1764615100.0",
- "registry_as_of": "2026-12-01T18:47:28+00:00",
- "live_as_of": "2026-12-01T19:02:10+00:00",
- "kinds": [
-  {
-   "kind": "population",
-   "attempts": 2,
-   "points": [
+  "project": "demo",
+  "fingerprint": "r929792-1764614848.0-plan_002-g1764615100.0",
+  "registry_as_of": "2026-12-01T18:47:28+00:00",
+  "live_as_of": "2026-12-01T19:02:10+00:00",
+  "kinds": [
     {
-     "node": "aa01pop000000001",
-     "attempt_id": "aa01pop000000001_a1",
-     "plan": "plan_001",
-     "predicted_time_minutes": 1.0,
-     "observed_time_minutes": 0.1683,
-     "allocated_time_minutes": 5,
-     "predicted_ram_gb": 2.0,
-     "observed_ram_gb": 2.1,
-     "allocated_ram_gb": 4.0,
-     "max_rss_source": "worker",
-     "verdict": "ok"
+      "kind": "population",
+      "attempts": 2,
+      "points": [
+        {
+          "node": "aa01pop000000001",
+          "attempt_id": "aa01pop000000001_a1",
+          "plan": "plan_001",
+          "predicted_time_minutes": 1.0,
+          "observed_time_minutes": 0.1683,
+          "allocated_time_minutes": 5,
+          "predicted_ram_gb": 2.0,
+          "observed_ram_gb": 2.1,
+          "allocated_ram_gb": 4.0,
+          "max_rss_source": "worker",
+          "verdict": "ok"
+        },
+        {
+          "node": "aa02pop000000002",
+          "attempt_id": "aa02pop000000002_a1",
+          "plan": "plan_001",
+          "predicted_time_minutes": 1.0,
+          "observed_time_minutes": 0.2667,
+          "allocated_time_minutes": 5,
+          "predicted_ram_gb": 2.0,
+          "observed_ram_gb": 2.4,
+          "allocated_ram_gb": 4.0,
+          "max_rss_source": "worker",
+          "verdict": "ok"
+        }
+      ],
+      "verdicts": {
+        "ok": 2
+      },
+      "cpu_hours_allocated": 0.167,
+      "cpu_hours_used": 0.0072,
+      "suggestion": {
+        "time_minutes": 0.3,
+        "ram_gb": 2.4,
+        "p95_time_minutes": 0.2667,
+        "p95_ram_gb": 2.4,
+        "statistic_time": "max",
+        "statistic_ram": "max",
+        "at_least_time": false,
+        "at_least_ram": false,
+        "ram_upper_bound": false,
+        "n": 2,
+        "n_ram": 2,
+        "warnings": [],
+        "formula": "Per kind, from the succeeded attempts: p95 = the 95th percentile (linear interpolation), or the maximum when there are fewer than 20 observations; at least the allocation of any attempt that ran out of that resource. The block holds that as the prediction (time rounded up to 0.1 min, memory to 0.01 GB). simmgr plan then asks for it times the safety multiplier (time 1.25, memory 1.25), rounded up (at least 5 min and 1 GB), at most the ceiling (9 h, 128 GB)",
+        "capped_time": false,
+        "capped_ram": false,
+        "next_time_minutes": 5,
+        "next_ram_gb": 4
+      },
+      "verdict_nodes": {
+        "ok": 2
+      }
     },
     {
-     "node": "aa02pop000000002",
-     "attempt_id": "aa02pop000000002_a1",
-     "plan": "plan_001",
-     "predicted_time_minutes": 1.0,
-     "observed_time_minutes": 0.2667,
-     "allocated_time_minutes": 5,
-     "predicted_ram_gb": 2.0,
-     "observed_ram_gb": 2.4,
-     "allocated_ram_gb": 4.0,
-     "max_rss_source": "worker",
-     "verdict": "ok"
+      "kind": "traits",
+      "attempts": 3,
+      "points": [
+        {
+          "node": "bb01trt000000001",
+          "attempt_id": "bb01trt000000001_a1",
+          "plan": "plan_001",
+          "predicted_time_minutes": 1.0,
+          "observed_time_minutes": 0.0433,
+          "allocated_time_minutes": 30,
+          "predicted_ram_gb": 2.0,
+          "observed_ram_gb": 0.6,
+          "allocated_ram_gb": 4.0,
+          "max_rss_source": "slurm",
+          "verdict": "over_allocated"
+        },
+        {
+          "node": "bb02trt000000002",
+          "attempt_id": "bb02trt000000002_a1",
+          "plan": "plan_001",
+          "predicted_time_minutes": 1.0,
+          "observed_time_minutes": 0.0483,
+          "allocated_time_minutes": 30,
+          "predicted_ram_gb": 2.0,
+          "observed_ram_gb": 0.6,
+          "allocated_ram_gb": 4.0,
+          "max_rss_source": "group_peak",
+          "verdict": "over_allocated"
+        },
+        {
+          "node": "bb03trt000000003",
+          "attempt_id": "bb03trt000000003_a1",
+          "plan": "plan_001",
+          "predicted_time_minutes": 1.0,
+          "observed_time_minutes": 0.0367,
+          "allocated_time_minutes": 30,
+          "predicted_ram_gb": 2.0,
+          "observed_ram_gb": 0.5,
+          "allocated_ram_gb": 4.0,
+          "max_rss_source": "slurm",
+          "verdict": "over_allocated"
+        }
+      ],
+      "verdicts": {
+        "over_allocated": 3
+      },
+      "cpu_hours_allocated": 1.5,
+      "cpu_hours_used": 0.0021,
+      "suggestion": {
+        "time_minutes": 0.1,
+        "ram_gb": 0.6,
+        "p95_time_minutes": 0.0483,
+        "p95_ram_gb": 0.6,
+        "statistic_time": "max",
+        "statistic_ram": "max",
+        "at_least_time": false,
+        "at_least_ram": false,
+        "ram_upper_bound": false,
+        "n": 3,
+        "n_ram": 2,
+        "warnings": [],
+        "formula": "Per kind, from the succeeded attempts: p95 = the 95th percentile (linear interpolation), or the maximum when there are fewer than 20 observations; at least the allocation of any attempt that ran out of that resource. The block holds that as the prediction (time rounded up to 0.1 min, memory to 0.01 GB). simmgr plan then asks for it times the safety multiplier (time 1.25, memory 1.25), rounded up (at least 5 min and 1 GB), at most the ceiling (9 h, 128 GB)",
+        "capped_time": false,
+        "capped_ram": false,
+        "next_time_minutes": 5,
+        "next_ram_gb": 1
+      },
+      "verdict_nodes": {
+        "over_allocated": 3
+      }
+    },
+    {
+      "kind": "measure",
+      "attempts": 3,
+      "points": [
+        {
+          "node": "cc01msr000000001",
+          "attempt_id": "cc01msr000000001_a1",
+          "plan": "plan_001",
+          "predicted_time_minutes": 1.0,
+          "observed_time_minutes": 1.2533,
+          "allocated_time_minutes": 10,
+          "predicted_ram_gb": 2.0,
+          "observed_ram_gb": 1.9,
+          "allocated_ram_gb": 4.0,
+          "max_rss_source": "worker",
+          "verdict": "ok"
+        },
+        {
+          "node": "cc02msr000000002",
+          "attempt_id": "cc02msr000000002_a1",
+          "plan": "plan_001",
+          "predicted_time_minutes": 1.0,
+          "observed_time_minutes": 1.6633,
+          "allocated_time_minutes": 10,
+          "predicted_ram_gb": 2.0,
+          "observed_ram_gb": 2.0,
+          "allocated_ram_gb": 4.0,
+          "max_rss_source": "worker",
+          "verdict": "ok"
+        },
+        {
+          "node": "cc03msr000000003",
+          "attempt_id": "cc03msr000000003_a1",
+          "plan": "plan_001",
+          "predicted_time_minutes": 1.0,
+          "observed_time_minutes": 2.0333,
+          "allocated_time_minutes": 10,
+          "predicted_ram_gb": 2.0,
+          "observed_ram_gb": 4.0,
+          "allocated_ram_gb": 4.0,
+          "max_rss_source": "slurm",
+          "verdict": "oom"
+        }
+      ],
+      "verdicts": {
+        "ok": 2,
+        "oom": 1
+      },
+      "cpu_hours_allocated": 0.5,
+      "cpu_hours_used": 0.0825,
+      "suggestion": {
+        "time_minutes": 1.7,
+        "ram_gb": 4.0,
+        "p95_time_minutes": 1.6633,
+        "p95_ram_gb": 4.0,
+        "statistic_time": "max",
+        "statistic_ram": "failed allocation",
+        "at_least_time": false,
+        "at_least_ram": true,
+        "ram_upper_bound": false,
+        "n": 2,
+        "n_ram": 2,
+        "warnings": [
+          "an attempt of this kind ran out of memory: what it needed is not observed, so the memory figure is at least the allocation that failed"
+        ],
+        "formula": "Per kind, from the succeeded attempts: p95 = the 95th percentile (linear interpolation), or the maximum when there are fewer than 20 observations; at least the allocation of any attempt that ran out of that resource. The block holds that as the prediction (time rounded up to 0.1 min, memory to 0.01 GB). simmgr plan then asks for it times the safety multiplier (time 1.25, memory 1.25), rounded up (at least 5 min and 1 GB), at most the ceiling (9 h, 128 GB)",
+        "capped_time": false,
+        "capped_ram": false,
+        "next_time_minutes": 5,
+        "next_ram_gb": 8
+      },
+      "verdict_nodes": {
+        "ok": 2,
+        "oom": 1
+      }
     }
-   ],
-   "verdicts": {
-    "ok": 2
-   },
-   "cpu_hours_allocated": 0.167,
-   "cpu_hours_used": 0.0072,
-   "suggestion": {
-    "time_minutes": 5,
-    "ram_gb": 3,
-    "n": 2,
-    "formula": "95th percentile of observed x safety multiplier (time 1.25, RAM 1.25), rounded up"
-   }
+  ],
+  "suggested_yaml": "# Suggested by the simmgr dashboard for the next run. Merge into the resources section of the project\n# config; kinds you already set there keep their other keys (cpus, model).\n# time_minutes and ram_gb are predictions: simmgr plan applies the safety multipliers itself.\nresources:\n  kinds:\n    population:\n      time_minutes: 0.3\n      ram_gb: 2.4\n    traits:\n      time_minutes: 0.1\n      ram_gb: 0.6\n    measure:\n      time_minutes: 1.7\n      ram_gb: 4.0\n",
+  "models": [
+    {
+      "kind": null,
+      "model_id": "fallback",
+      "fitted_at": null,
+      "n_attempts": null
+    }
+  ],
+  "ceiling": {
+    "time_minutes": 540,
+    "ram_gb": 128,
+    "source": "default"
   },
-  {
-   "kind": "traits",
-   "attempts": 3,
-   "points": [
-    {
-     "node": "bb01trt000000001",
-     "attempt_id": "bb01trt000000001_a1",
-     "plan": "plan_001",
-     "predicted_time_minutes": 1.0,
-     "observed_time_minutes": 0.0433,
-     "allocated_time_minutes": 30,
-     "predicted_ram_gb": 2.0,
-     "observed_ram_gb": 0.6,
-     "allocated_ram_gb": 4.0,
-     "max_rss_source": "slurm",
-     "verdict": "over_allocated"
-    },
-    {
-     "node": "bb02trt000000002",
-     "attempt_id": "bb02trt000000002_a1",
-     "plan": "plan_001",
-     "predicted_time_minutes": 1.0,
-     "observed_time_minutes": 0.0483,
-     "allocated_time_minutes": 30,
-     "predicted_ram_gb": 2.0,
-     "observed_ram_gb": 0.6,
-     "allocated_ram_gb": 4.0,
-     "max_rss_source": "group_peak",
-     "verdict": "over_allocated"
-    },
-    {
-     "node": "bb03trt000000003",
-     "attempt_id": "bb03trt000000003_a1",
-     "plan": "plan_001",
-     "predicted_time_minutes": 1.0,
-     "observed_time_minutes": 0.0367,
-     "allocated_time_minutes": 30,
-     "predicted_ram_gb": 2.0,
-     "observed_ram_gb": 0.5,
-     "allocated_ram_gb": 4.0,
-     "max_rss_source": "slurm",
-     "verdict": "over_allocated"
-    }
-   ],
-   "verdicts": {
-    "over_allocated": 3
-   },
-   "cpu_hours_allocated": 1.5,
-   "cpu_hours_used": 0.0021,
-   "suggestion": {
-    "time_minutes": 5,
-    "ram_gb": 3,
-    "n": 3,
-    "formula": "95th percentile of observed x safety multiplier (time 1.25, RAM 1.25), rounded up"
-   }
+  "factors": {
+    "time": 1.25,
+    "ram": 1.25,
+    "min_time_minutes": 5,
+    "min_ram_gb": 1
   },
-  {
-   "kind": "measure",
-   "attempts": 3,
-   "points": [
-    {
-     "node": "cc01msr000000001",
-     "attempt_id": "cc01msr000000001_a1",
-     "plan": "plan_001",
-     "predicted_time_minutes": 1.0,
-     "observed_time_minutes": 1.2533,
-     "allocated_time_minutes": 10,
-     "predicted_ram_gb": 2.0,
-     "observed_ram_gb": 1.9,
-     "allocated_ram_gb": 4.0,
-     "max_rss_source": "worker",
-     "verdict": "ok"
-    },
-    {
-     "node": "cc02msr000000002",
-     "attempt_id": "cc02msr000000002_a1",
-     "plan": "plan_001",
-     "predicted_time_minutes": 1.0,
-     "observed_time_minutes": 1.6633,
-     "allocated_time_minutes": 10,
-     "predicted_ram_gb": 2.0,
-     "observed_ram_gb": 2.0,
-     "allocated_ram_gb": 4.0,
-     "max_rss_source": "worker",
-     "verdict": "ok"
-    },
-    {
-     "node": "cc03msr000000003",
-     "attempt_id": "cc03msr000000003_a1",
-     "plan": "plan_001",
-     "predicted_time_minutes": 1.0,
-     "observed_time_minutes": 2.0333,
-     "allocated_time_minutes": 10,
-     "predicted_ram_gb": 2.0,
-     "observed_ram_gb": 4.0,
-     "allocated_ram_gb": 4.0,
-     "max_rss_source": "slurm",
-     "verdict": "oom"
-    }
-   ],
-   "verdicts": {
-    "ok": 2,
+  "verdicts": {
+    "ok": 4,
+    "over_allocated": 3,
     "oom": 1
-   },
-   "cpu_hours_allocated": 0.5,
-   "cpu_hours_used": 0.0825,
-   "suggestion": {
-    "time_minutes": 5,
-    "ram_gb": 3,
-    "n": 3,
-    "formula": "95th percentile of observed x safety multiplier (time 1.25, RAM 1.25), rounded up"
-   }
-  }
- ],
- "suggested_yaml": "resources:\n  kinds:\n    population: {time_minutes: 5, ram_gb: 3}\n    traits: {time_minutes: 5, ram_gb: 1}\n    measure: {time_minutes: 5, ram_gb: 5}\n",
- "models": [
-  {
-   "kind": null,
-   "model_id": "fallback",
-   "fitted_at": null,
-   "n_attempts": null
-  }
- ]
+  },
+  "ceiling_notice": "The project's time limit (max_job_time_minutes: 720 min) is above the ceiling of 540 min. Lowering max_job_time_minutes also changes how full the planner packs a group, so it is your choice, not part of the suggestion.",
+  "ceiling_yaml": "resources:\n  max_job_time_minutes: 540\n"
 }

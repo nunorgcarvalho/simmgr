@@ -1,146 +1,150 @@
 {
- "schema": "simmgr.dashboard_fixtures/1",
- "key": "route path, then '?' and the query parameters sorted by name and URL-encoded (urllib.parse.urlencode); parameters with empty values are left out. 'by' is comma-separated; 'path' is a JSON array.",
- "responses": {
-  "/api/projects": {
-   "file": "projects.json",
-   "schema": "projects.schema.json"
+  "schema": "simmgr.dashboard_fixtures/1",
+  "key": "route path, then '?' and the query parameters sorted by name and URL-encoded (urllib.parse.urlencode); parameters with empty values are left out. 'by' is comma-separated; 'path' is a JSON array.",
+  "responses": {
+    "/api/projects": {
+      "file": "projects.json",
+      "schema": "projects.schema.json"
+    },
+    "/api/p/demo/summary": {
+      "file": "summary.json",
+      "schema": "summary.schema.json"
+    },
+    "/api/p/demo/tree?by=label.scenario%2Clabel.sweep%2Creplicate.population%2Ckind&path=%5B%5D&unit=node": {
+      "file": "tree_purpose_root.json",
+      "schema": "tree.schema.json"
+    },
+    "/api/p/demo/tree?by=label.scenario%2Clabel.sweep%2Creplicate.population%2Ckind&path=%5B%22am_from_rm%22%5D&unit=node": {
+      "file": "tree_purpose_am.json",
+      "schema": "tree.schema.json"
+    },
+    "/api/p/demo/tree?by=label.scenario%2Clabel.sweep%2Creplicate.population%2Ckind&path=%5B%22am_from_rm%22%2C%22Large-Me%22%5D&unit=node": {
+      "file": "tree_purpose_am_large.json",
+      "schema": "tree.schema.json"
+    },
+    "/api/p/demo/tree?by=label.scenario%2Clabel.sweep%2Creplicate.population%2Ckind&path=%5B%22am_from_rm%22%2C%22Large-Me%22%2C0%5D&unit=node": {
+      "file": "tree_purpose_am_large_0.json",
+      "schema": "tree.schema.json"
+    },
+    "/api/p/demo/tree?by=label.scenario%2Clabel.sweep%2Creplicate.population%2Ckind&path=%5B%22am_from_rm%22%2C%22Large-Me%22%2C0%2C%22measure%22%5D&unit=node": {
+      "file": "tree_purpose_leaves.json",
+      "schema": "tree.schema.json"
+    },
+    "/api/p/demo/tree?by=label.sweep%2Clabel.scenario%2Creplicate.population%2Ckind&path=%5B%5D&unit=node": {
+      "file": "tree_reordered_root.json",
+      "schema": "tree.schema.json"
+    },
+    "/api/p/demo/tree?by=label.scenario%2Clabel.sweep%2Creplicate.population%2Ckind&path=%5B%5D&unit=node&where=status%3Dfailed": {
+      "file": "tree_purpose_failed.json",
+      "schema": "tree.schema.json"
+    },
+    "/api/p/demo/tree?by=sheet%2Cset%2Cstudy%2Ckind&path=%5B%5D&unit=node": {
+      "file": "tree_design_root.json",
+      "schema": "tree.schema.json"
+    },
+    "/api/p/demo/tree?by=plan%2Cwave%2Carray%2Cgroup&path=%5B%5D&unit=attempt": {
+      "file": "tree_submission_root.json",
+      "schema": "tree.schema.json"
+    },
+    "/api/p/demo/study/s3a0000000000003": {
+      "file": "study.json",
+      "schema": "study.schema.json"
+    },
+    "/api/p/demo/node/cc03msr000000003": {
+      "file": "node_failed.json",
+      "schema": "node.schema.json"
+    },
+    "/api/p/demo/node/cc06msr000000006": {
+      "file": "node_waiting.json",
+      "schema": "node.schema.json"
+    },
+    "/api/p/demo/node/cc01msr000000001": {
+      "file": "node_done.json",
+      "schema": "node.schema.json"
+    },
+    "/api/p/demo/attempt/cc03msr000000003_a1": {
+      "file": "attempt.json",
+      "schema": "attempt.schema.json"
+    },
+    "/api/p/demo/log?attempt=cc03msr000000003_a1&stream=err&tail=200": {
+      "file": "log_err.json",
+      "schema": "log.schema.json"
+    },
+    "/api/p/demo/plans": {
+      "file": "plans.json",
+      "schema": "plans.schema.json"
+    },
+    "/api/p/demo/plan/plan_001": {
+      "file": "plan.json",
+      "schema": "plan.schema.json"
+    },
+    "/api/p/demo/plan/plan_002": {
+      "file": "plan_002.json",
+      "schema": "plan.schema.json"
+    },
+    "/api/p/demo/graph?where=ancestors-of%3Dcc06msr000000006+or+node%3Dcc06msr000000006+or+descendants-of%3Daa02pop000000002": {
+      "file": "graph.json",
+      "schema": "graph.schema.json"
+    },
+    "/api/p/demo/resources": {
+      "file": "resources.json",
+      "schema": "resources.schema.json"
+    },
+    "/api/p/demo/results": {
+      "file": "results.json",
+      "schema": "results.schema.json"
+    },
+    "/api/p/demo/problems": {
+      "file": "problems_project.json",
+      "schema": "problems.schema.json"
+    },
+    "/api/problems": {
+      "file": "problems_all.json",
+      "schema": "problems.schema.json"
+    },
+    "/api/queue": {
+      "file": "queue.json",
+      "schema": "queue.schema.json"
+    },
+    "/api/p/demo/dimensions": {
+      "file": "dimensions.json",
+      "schema": "dimensions.schema.json"
+    },
+    "/api/changed": {
+      "file": "changed.json",
+      "schema": "changed.schema.json"
+    },
+    "/api/changed?since=%7B%22demo%22%3A%220000000000000000%22%7D": {
+      "file": "changed_demo.json",
+      "schema": "changed.schema.json"
+    },
+    "/api/refresh": {
+      "file": "refresh.json",
+      "schema": "refresh.schema.json"
+    },
+    "/api/p/demo/tree?by=label.scenario%2Clabel.sweep%2Creplicate.population%2Ckind&path=%5B%22am_from_rm%22%2Cnull%5D&unit=node": {
+      "file": "tree_purpose_am_none.json",
+      "schema": "tree.schema.json"
+    },
+    "/api/p/demo/tree?by=label.scenario%2Clabel.sweep%2Creplicate.population%2Ckind&path=%5B%22am_from_rm%22%2Cnull%2C0%5D&unit=node": {
+      "file": "tree_purpose_am_none_0.json",
+      "schema": "tree.schema.json"
+    },
+    "/api/p/demo/tree?by=label.scenario%2Clabel.sweep%2Creplicate.population%2Ckind&path=%5B%22am_from_rm%22%2Cnull%2C0%2C%22measure%22%5D&unit=node": {
+      "file": "tree_purpose_am_none_0_measure.json",
+      "schema": "tree.schema.json"
+    },
+    "/api/p/demo/log?attempt=cc03msr000000003_a1&stream=out&tail=200": {
+      "file": "log_out.json",
+      "schema": "log.schema.json"
+    },
+    "/api/p/demo/results?by=label.scenario": {
+      "file": "results_by_scenario.json",
+      "schema": "results.schema.json"
+    }
   },
-  "/api/p/demo/summary": {
-   "file": "summary.json",
-   "schema": "summary.schema.json"
-  },
-  "/api/p/demo/tree?by=label.scenario%2Clabel.sweep%2Creplicate.population%2Ckind&path=%5B%5D&unit=node": {
-   "file": "tree_purpose_root.json",
-   "schema": "tree.schema.json"
-  },
-  "/api/p/demo/tree?by=label.scenario%2Clabel.sweep%2Creplicate.population%2Ckind&path=%5B%22am_from_rm%22%5D&unit=node": {
-   "file": "tree_purpose_am.json",
-   "schema": "tree.schema.json"
-  },
-  "/api/p/demo/tree?by=label.scenario%2Clabel.sweep%2Creplicate.population%2Ckind&path=%5B%22am_from_rm%22%2C%22Large-Me%22%5D&unit=node": {
-   "file": "tree_purpose_am_large.json",
-   "schema": "tree.schema.json"
-  },
-  "/api/p/demo/tree?by=label.scenario%2Clabel.sweep%2Creplicate.population%2Ckind&path=%5B%22am_from_rm%22%2C%22Large-Me%22%2C0%5D&unit=node": {
-   "file": "tree_purpose_am_large_0.json",
-   "schema": "tree.schema.json"
-  },
-  "/api/p/demo/tree?by=label.scenario%2Clabel.sweep%2Creplicate.population%2Ckind&path=%5B%22am_from_rm%22%2C%22Large-Me%22%2C0%2C%22measure%22%5D&unit=node": {
-   "file": "tree_purpose_leaves.json",
-   "schema": "tree.schema.json"
-  },
-  "/api/p/demo/tree?by=label.sweep%2Clabel.scenario%2Creplicate.population%2Ckind&path=%5B%5D&unit=node": {
-   "file": "tree_reordered_root.json",
-   "schema": "tree.schema.json"
-  },
-  "/api/p/demo/tree?by=label.scenario%2Clabel.sweep%2Creplicate.population%2Ckind&path=%5B%5D&unit=node&where=status%3Dfailed": {
-   "file": "tree_purpose_failed.json",
-   "schema": "tree.schema.json"
-  },
-  "/api/p/demo/tree?by=sheet%2Cset%2Cstudy%2Ckind&path=%5B%5D&unit=node": {
-   "file": "tree_design_root.json",
-   "schema": "tree.schema.json"
-  },
-  "/api/p/demo/tree?by=plan%2Cwave%2Carray%2Cgroup&path=%5B%5D&unit=attempt": {
-   "file": "tree_submission_root.json",
-   "schema": "tree.schema.json"
-  },
-  "/api/p/demo/study/s3a0000000000003": {
-   "file": "study.json",
-   "schema": "study.schema.json"
-  },
-  "/api/p/demo/node/cc03msr000000003": {
-   "file": "node_failed.json",
-   "schema": "node.schema.json"
-  },
-  "/api/p/demo/node/cc06msr000000006": {
-   "file": "node_waiting.json",
-   "schema": "node.schema.json"
-  },
-  "/api/p/demo/node/cc01msr000000001": {
-   "file": "node_done.json",
-   "schema": "node.schema.json"
-  },
-  "/api/p/demo/attempt/cc03msr000000003_a1": {
-   "file": "attempt.json",
-   "schema": "attempt.schema.json"
-  },
-  "/api/p/demo/log?attempt=cc03msr000000003_a1&stream=err&tail=200": {
-   "file": "log_err.json",
-   "schema": "log.schema.json"
-  },
-  "/api/p/demo/plans": {
-   "file": "plans.json",
-   "schema": "plans.schema.json"
-  },
-  "/api/p/demo/plan/plan_001": {
-   "file": "plan.json",
-   "schema": "plan.schema.json"
-  },
-  "/api/p/demo/plan/plan_002": {
-   "file": "plan_002.json",
-   "schema": "plan.schema.json"
-  },
-  "/api/p/demo/graph?where=ancestors-of%3Dcc06msr000000006+or+node%3Dcc06msr000000006+or+descendants-of%3Daa02pop000000002": {
-   "file": "graph.json",
-   "schema": "graph.schema.json"
-  },
-  "/api/p/demo/resources": {
-   "file": "resources.json",
-   "schema": "resources.schema.json"
-  },
-  "/api/p/demo/results": {
-   "file": "results.json",
-   "schema": "results.schema.json"
-  },
-  "/api/p/demo/problems": {
-   "file": "problems_project.json",
-   "schema": "problems.schema.json"
-  },
-  "/api/problems": {
-   "file": "problems_all.json",
-   "schema": "problems.schema.json"
-  },
-  "/api/queue": {
-   "file": "queue.json",
-   "schema": "queue.schema.json"
-  },
-  "/api/p/demo/dimensions": {
-   "file": "dimensions.json",
-   "schema": "dimensions.schema.json"
-  },
-  "/api/changed": {
-   "file": "changed.json",
-   "schema": "changed.schema.json"
-  },
-  "/api/changed?since=%7B%22demo%22%3A%220000000000000000%22%7D": {
-   "file": "changed_demo.json",
-   "schema": "changed.schema.json"
-  },
-  "/api/refresh": {
-   "file": "refresh.json",
-   "schema": "refresh.schema.json"
-  },
-  "/api/p/demo/tree?by=label.scenario%2Clabel.sweep%2Creplicate.population%2Ckind&path=%5B%22am_from_rm%22%2Cnull%5D&unit=node": {
-   "file": "tree_purpose_am_none.json",
-   "schema": "tree.schema.json"
-  },
-  "/api/p/demo/tree?by=label.scenario%2Clabel.sweep%2Creplicate.population%2Ckind&path=%5B%22am_from_rm%22%2Cnull%2C0%5D&unit=node": {
-   "file": "tree_purpose_am_none_0.json",
-   "schema": "tree.schema.json"
-  },
-  "/api/p/demo/tree?by=label.scenario%2Clabel.sweep%2Creplicate.population%2Ckind&path=%5B%22am_from_rm%22%2Cnull%2C0%2C%22measure%22%5D&unit=node": {
-   "file": "tree_purpose_am_none_0_measure.json",
-   "schema": "tree.schema.json"
-  },
-  "/api/p/demo/log?attempt=cc03msr000000003_a1&stream=out&tail=200": {
-   "file": "log_out.json",
-   "schema": "log.schema.json"
+  "errors": {
+    "401": "error_401.json",
+    "404": "error_404.json"
   }
- },
- "errors": {
-  "401": "error_401.json",
-  "404": "error_404.json"
- }
 }

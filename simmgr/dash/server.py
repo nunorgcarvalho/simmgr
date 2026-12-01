@@ -215,8 +215,8 @@ def create_app(projects: Projects, token: str | None = None, slurm: SlurmWatch |
         return project_route(resources_view)(request, pid)
 
     @app.get("/api/p/{pid}/results")
-    def api_results(request: Request, pid: str):
-        return project_route(overview.results)(request, pid)
+    def api_results(request: Request, pid: str, by: str | None = None, where: str | None = None):
+        return project_route(lambda p, v: overview.results(p, v, by or None, where or None))(request, pid)
 
     @app.get("/api/p/{pid}/problems")
     def api_problems(request: Request, pid: str):
