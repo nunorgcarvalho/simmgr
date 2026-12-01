@@ -3,7 +3,15 @@
 The file is self-describing (id, kind, schema, behavior, spec, inputs), so a node's
 identity can be re-verified from the file alone; reading one recomputes the identity and
 refuses a file whose content does not match its name. The artifact, logs and completion
-marker of a node live in the same directory; the artifact store (task S3) owns those.
+marker of a node live in the same directory; ``artifacts.py`` and ``claims.py`` own those.
+
+Layout of one node directory::
+
+    nodes/<id>/
+        spec.json         identity and complete spec (this module)
+        artifact/         the tool's output; ``artifact/artifact.json`` is the completion marker
+        events.jsonl      append-only events of every attempt on this node
+        claim/            exists only while some process is building the node
 """
 
 from __future__ import annotations
@@ -18,6 +26,10 @@ from .identity import Node, node_from_dict
 from .registry import add_nodes, transaction
 
 SPEC_FILE = "spec.json"
+ARTIFACT_DIR = "artifact"
+MARKER_FILE = "artifact.json"
+EVENTS_FILE = "events.jsonl"
+CLAIM_DIR = "claim"
 
 
 def node_dir(nodes_dir: str | Path, node_id: str) -> Path:
@@ -26,6 +38,22 @@ def node_dir(nodes_dir: str | Path, node_id: str) -> Path:
 
 def spec_path(nodes_dir: str | Path, node_id: str) -> Path:
     return node_dir(nodes_dir, node_id) / SPEC_FILE
+
+
+def artifact_dir(nodes_dir: str | Path, node_id: str) -> Path:
+    return node_dir(nodes_dir, node_id) / ARTIFACT_DIR
+
+
+def marker_path(nodes_dir: str | Path, node_id: str) -> Path:
+    return artifact_dir(nodes_dir, node_id) / MARKER_FILE
+
+
+def events_path(nodes_dir: str | Path, node_id: str) -> Path:
+    return node_dir(nodes_dir, node_id) / EVENTS_FILE
+
+
+def claim_path(nodes_dir: str | Path, node_id: str) -> Path:
+    return node_dir(nodes_dir, node_id) / CLAIM_DIR
 
 
 def write_node(nodes_dir: str | Path, node: Node) -> Path:

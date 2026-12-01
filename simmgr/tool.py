@@ -23,8 +23,10 @@ the defaults of :class:`KindInfo`). ``NodeRequest-like`` means a mapping or an o
 with ``local_name``, ``kind``, ``spec`` and ``inputs``.
 
 What simmgr hands to ``run``: an :class:`Artifact` for each input (``node_id``, ``kind``,
-``path``, ``summary``) and a :class:`RunContext` (``node_id``, ``kind``, ``event``). A tool
-may rely on exactly those attributes.
+``path``, ``summary``) and a :class:`RunContext` (``node_id``, ``kind``, ``event``, ``load``).
+A tool may rely on exactly those attributes. ``ctx.load(artifact)`` returns what the tool's own
+``load`` gives for that input, through the group runner's cache of loaded parents; the returned
+object is shared between nodes of a group, so a tool must treat it as read-only.
 """
 
 from __future__ import annotations
@@ -123,6 +125,11 @@ class RunContext:
     node_id: str
     kind: str
     event: Callable[..., None] = lambda name, **fields: None
+    load: Callable[[Artifact], Any] = field(default=lambda artifact: _no_loader(artifact))
+
+
+def _no_loader(artifact: Artifact) -> Any:
+    raise ToolError(f"no loader is available for the artifact of node {artifact.node_id}")
 
 
 @runtime_checkable
