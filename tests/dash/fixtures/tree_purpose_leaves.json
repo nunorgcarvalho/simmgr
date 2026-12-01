@@ -1,0 +1,98 @@
+{
+ "project": "demo",
+ "fingerprint": "r929792-1764614848.0-plan_002-g1764615100.0",
+ "registry_as_of": "2026-12-01T18:47:28+00:00",
+ "live_as_of": "2026-12-01T19:02:10+00:00",
+ "by": [
+  "label.scenario",
+  "label.sweep",
+  "replicate.population",
+  "kind"
+ ],
+ "unit": "node",
+ "where": null,
+ "path": [
+  "am_from_rm",
+  "Large-Me",
+  0,
+  "measure"
+ ],
+ "sort": "key",
+ "offset": 0,
+ "limit": 500,
+ "here": {
+  "key": "measure",
+  "dimension": "kind",
+  "label": "measure",
+  "counts": {
+   "done": 0,
+   "running": 0,
+   "queued": 1,
+   "pending": 0,
+   "blocked": 0,
+   "failed": 0,
+   "total": 1
+  },
+  "live": 0,
+  "studies": 1,
+  "problems": 0
+ },
+ "children": [],
+ "children_total": 0,
+ "leaves": [
+  {
+   "study": "s4a0000000000004",
+   "node": "cc04msr000000004",
+   "kind": "measure",
+   "role": "measure:main",
+   "status": "submitted",
+   "state": "queued",
+   "live": false,
+   "live_note": null,
+   "attempts": 1,
+   "latest_attempt": {
+    "attempt_id": "cc04msr000000004_a1",
+    "node": "cc04msr000000004",
+    "kind": "measure",
+    "attempt": 1,
+    "status": "submitted",
+    "state": "queued",
+    "live": false,
+    "live_note": null,
+    "plan": "plan_002",
+    "wave": 1,
+    "array": "array_002",
+    "group_id": "group_00002",
+    "slurm_job_id": "61440011",
+    "slurm_array_task_id": "1",
+    "allocated": {
+     "time_minutes": 30,
+     "ram_gb": 8.0,
+     "cpus": 1
+    },
+    "used": {
+     "elapsed_seconds": null,
+     "max_rss_gb": null,
+     "max_rss_source": null
+    },
+    "submitted_at": "2026-12-01T18:40:02+00:00",
+    "started_at": null,
+    "ended_at": null,
+    "exit_code": null,
+    "exit_reason": null,
+    "verdict": null
+   },
+   "elapsed_seconds": 0,
+   "peak_rss_gb": null,
+   "peak_rss_source": null,
+   "last_change": "2026-12-01T18:13:34+00:00",
+   "problem": null
+  }
+ ],
+ "leaves_total": 1,
+ "command": {
+  "label": "This selection on the command line",
+  "command": "simmgr select --project-config /scratch/demo/project/project_config.yaml",
+  "note": null
+ }
+}

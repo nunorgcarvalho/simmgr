@@ -1,0 +1,214 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://simmgr.invalid/dash/schemas/resources.schema.json",
+  "allOf": [
+    {
+      "$ref": "common.schema.json#/$defs/freshness"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kinds": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string"
+              },
+              "attempts": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "points": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "node": {
+                      "type": "string"
+                    },
+                    "attempt_id": {
+                      "type": "string"
+                    },
+                    "plan": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "predicted_time_minutes": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "observed_time_minutes": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "allocated_time_minutes": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "predicted_ram_gb": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "observed_ram_gb": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "allocated_ram_gb": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "max_rss_source": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "verdict": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "allocated_ram_gb",
+                    "allocated_time_minutes",
+                    "attempt_id",
+                    "max_rss_source",
+                    "node",
+                    "observed_ram_gb",
+                    "observed_time_minutes",
+                    "plan",
+                    "predicted_ram_gb",
+                    "predicted_time_minutes",
+                    "verdict"
+                  ]
+                }
+              },
+              "verdicts": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "cpu_hours_allocated": {
+                "type": "number"
+              },
+              "cpu_hours_used": {
+                "type": "number"
+              },
+              "suggestion": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "time_minutes": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "ram_gb": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "n": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "formula": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "formula",
+                      "n",
+                      "ram_gb",
+                      "time_minutes"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "attempts",
+              "cpu_hours_allocated",
+              "cpu_hours_used",
+              "kind",
+              "points",
+              "suggestion",
+              "verdicts"
+            ]
+          }
+        },
+        "suggested_yaml": {
+          "type": "string"
+        },
+        "models": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "model_id": {
+                "type": "string"
+              },
+              "fitted_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "ISO 8601 time, UTC, or null when unknown"
+              },
+              "n_attempts": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "fitted_at",
+              "kind",
+              "model_id",
+              "n_attempts"
+            ]
+          }
+        }
+      },
+      "required": [
+        "kinds",
+        "models",
+        "suggested_yaml"
+      ],
+      "title": "GET /api/p/{pid}/resources: the resources page (4.5)"
+    }
+  ]
+}

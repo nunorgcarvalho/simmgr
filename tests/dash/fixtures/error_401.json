@@ -1,0 +1,6 @@
+{
+ "error": {
+  "code": "unauthorized",
+  "message": "this server needs its access token"
+ }
+}

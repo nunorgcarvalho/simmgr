@@ -1,0 +1,236 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://simmgr.invalid/dash/schemas/summary.schema.json",
+  "allOf": [
+    {
+      "$ref": "common.schema.json#/$defs/freshness"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "root": {
+          "type": "string"
+        },
+        "config": {
+          "type": "string"
+        },
+        "tasks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "links": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/link"
+          }
+        },
+        "counts": {
+          "$ref": "common.schema.json#/$defs/counts"
+        },
+        "studies": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "nodes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "live": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "now": {
+          "type": "object",
+          "properties": {
+            "running": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "queued": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "longest_running": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "node": {
+                      "type": "string"
+                    },
+                    "attempt_id": {
+                      "type": "string"
+                    },
+                    "elapsed_seconds": {
+                      "type": "number"
+                    },
+                    "limit_seconds": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "attempt_id",
+                    "elapsed_seconds",
+                    "limit_seconds",
+                    "node"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "waiting_on": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "array_job": {
+                    "type": "string"
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "array_job",
+                  "count"
+                ]
+              }
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "longest_running",
+            "queued",
+            "running",
+            "text",
+            "waiting_on"
+          ]
+        },
+        "problems": {
+          "type": "object",
+          "properties": {
+            "count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "by_code": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "by_code",
+            "count",
+            "text"
+          ]
+        },
+        "used": {
+          "type": "object",
+          "properties": {
+            "cpu_hours_used": {
+              "type": "number"
+            },
+            "cpu_hours_allocated": {
+              "type": "number"
+            },
+            "largest_peak_gb": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "largest_peak_allocated_gb": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "cpu_hours_allocated",
+            "cpu_hours_used",
+            "largest_peak_allocated_gb",
+            "largest_peak_gb",
+            "text"
+          ]
+        },
+        "hierarchies": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/hierarchy"
+          }
+        },
+        "default_hierarchy": {
+          "type": "string"
+        },
+        "link_templates": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "commands": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/command"
+          }
+        },
+        "sidecar_errors": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/sidecar_error"
+          }
+        }
+      },
+      "required": [
+        "commands",
+        "config",
+        "counts",
+        "default_hierarchy",
+        "description",
+        "hierarchies",
+        "link_templates",
+        "links",
+        "live",
+        "nodes",
+        "now",
+        "problems",
+        "root",
+        "sidecar_errors",
+        "studies",
+        "tasks",
+        "title",
+        "used"
+      ],
+      "title": "GET /api/p/{pid}/summary: the project page above the tree"
+    }
+  ]
+}

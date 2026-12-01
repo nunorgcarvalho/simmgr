@@ -1,0 +1,190 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://simmgr.invalid/dash/schemas/study.schema.json",
+  "allOf": [
+    {
+      "$ref": "common.schema.json#/$defs/freshness"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "study": {
+          "type": "object",
+          "properties": {
+            "study": {
+              "type": "string"
+            },
+            "sheet": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ]
+            },
+            "set": {
+              "type": "string"
+            },
+            "axes": {
+              "type": "object"
+            },
+            "replicates": {
+              "type": "object"
+            },
+            "labels": {
+              "type": "object"
+            },
+            "spec_digest": {
+              "type": "string"
+            },
+            "created_at": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "ISO 8601 time, UTC, or null when unknown"
+            }
+          },
+          "required": [
+            "axes",
+            "created_at",
+            "labels",
+            "replicates",
+            "set",
+            "sheet",
+            "spec_digest",
+            "study"
+          ]
+        },
+        "counts": {
+          "$ref": "common.schema.json#/$defs/counts"
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "node": {
+                "type": "string"
+              },
+              "role": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "state": {
+                "$ref": "common.schema.json#/$defs/state"
+              },
+              "live": {
+                "type": "boolean"
+              },
+              "parents": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "other_studies": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "summary": {
+                "anyOf": [
+                  {
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "live",
+              "node",
+              "other_studies",
+              "parents",
+              "role",
+              "state",
+              "status",
+              "summary"
+            ]
+          }
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "child": {
+                "type": "string"
+              },
+              "input": {
+                "type": "string"
+              },
+              "parent": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "child",
+              "input",
+              "parent"
+            ]
+          }
+        },
+        "records": {
+          "type": "object",
+          "properties": {
+            "n_records": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "n_errors": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "n_errors",
+            "n_records"
+          ]
+        },
+        "commands": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/command"
+          }
+        }
+      },
+      "required": [
+        "commands",
+        "counts",
+        "edges",
+        "nodes",
+        "records",
+        "study"
+      ],
+      "title": "GET /api/p/{pid}/study/{id}: the study panel (3.4)"
+    }
+  ]
+}

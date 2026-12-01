@@ -1,0 +1,96 @@
+{
+ "project": "demo",
+ "fingerprint": "r929792-1764614848.0-plan_002-g1764615100.0",
+ "registry_as_of": "2026-12-01T18:47:28+00:00",
+ "live_as_of": "2026-12-01T19:02:10+00:00",
+ "attempt": {
+  "attempt_id": "cc03msr000000003_a1",
+  "node": "cc03msr000000003",
+  "kind": "measure",
+  "attempt": 1,
+  "status": "failed_oom",
+  "state": "failed",
+  "live": false,
+  "live_note": null,
+  "plan": "plan_001",
+  "wave": 2,
+  "array": "array_003",
+  "group_id": "group_00007",
+  "slurm_job_id": "61433626",
+  "slurm_array_task_id": "3",
+  "allocated": {
+   "time_minutes": 10,
+   "ram_gb": 4.0,
+   "cpus": 1
+  },
+  "used": {
+   "elapsed_seconds": 122.0,
+   "max_rss_gb": 4.0,
+   "max_rss_source": "slurm"
+  },
+  "submitted_at": "2026-12-01T18:13:36+00:00",
+  "started_at": "2026-12-01T18:19:00+00:00",
+  "ended_at": "2026-12-01T18:21:02+00:00",
+  "exit_code": 137,
+  "exit_reason": "OUT_OF_MEMORY",
+  "verdict": "oom"
+ },
+ "group_members": [
+  {
+   "node": "cc03msr000000003",
+   "attempt_id": "cc03msr000000003_a1",
+   "kind": "measure",
+   "status": "failed_oom",
+   "state": "failed",
+   "order": 1
+  }
+ ],
+ "group_log": [
+  {
+   "event": "group_started",
+   "timestamp": "2026-12-01T18:19:00+00:00",
+   "group_id": "group_00007"
+  },
+  {
+   "event": "group_node_started",
+   "timestamp": "2026-12-01T18:19:00+00:00",
+   "attempt_id": "cc03msr000000003_a1"
+  }
+ ],
+ "streams": [
+  {
+   "stream": "out",
+   "available": true,
+   "path": "logs/slurm/plan_001_array_003.61433626_3.out",
+   "size": 812,
+   "shared_by": 1
+  },
+  {
+   "stream": "err",
+   "available": true,
+   "path": "logs/slurm/plan_001_array_003.61433626_3.err",
+   "size": 240,
+   "shared_by": 1
+  },
+  {
+   "stream": "group",
+   "available": true,
+   "path": "logs/groups/plan_001_group_00007.jsonl",
+   "size": 600,
+   "shared_by": 1
+  }
+ ],
+ "assessment": {
+  "verdict": "oom",
+  "allocated_ram_gb": "4.0",
+  "observed_max_rss_gb": "4.0",
+  "max_rss_source": "slurm"
+ },
+ "commands": [
+  {
+   "label": "Retry with more memory",
+   "command": "simmgr plan --project-config /scratch/demo/project/project_config.yaml --where 'node=cc03msr000000003' --retry-policy oom",
+   "note": null
+  }
+ ]
+}

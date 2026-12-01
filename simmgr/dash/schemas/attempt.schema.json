@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://simmgr.invalid/dash/schemas/attempt.schema.json",
+  "allOf": [
+    {
+      "$ref": "common.schema.json#/$defs/freshness"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "attempt": {
+          "$ref": "common.schema.json#/$defs/attempt_row"
+        },
+        "group_members": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "node": {
+                "type": "string"
+              },
+              "attempt_id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "state": {
+                "$ref": "common.schema.json#/$defs/state"
+              },
+              "order": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "attempt_id",
+              "kind",
+              "node",
+              "order",
+              "state",
+              "status"
+            ]
+          }
+        },
+        "group_log": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "streams": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "stream": {
+                "enum": [
+                  "out",
+                  "err",
+                  "group"
+                ]
+              },
+              "available": {
+                "type": "boolean"
+              },
+              "path": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "size": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "shared_by": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "available",
+              "path",
+              "shared_by",
+              "size",
+              "stream"
+            ]
+          }
+        },
+        "assessment": {
+          "anyOf": [
+            {
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "commands": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/command"
+          }
+        }
+      },
+      "required": [
+        "assessment",
+        "attempt",
+        "commands",
+        "group_log",
+        "group_members",
+        "streams"
+      ],
+      "title": "GET /api/p/{pid}/attempt/{id}: an attempt and its logs (3.6)"
+    }
+  ]
+}

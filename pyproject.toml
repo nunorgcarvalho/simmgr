@@ -22,3 +22,4 @@ include = ["simmgr*"]
 
 [tool.setuptools.package-data]
 "simmgr.dashboard" = ["frontend/dist/**/*"]
+"simmgr.dash" = ["schemas/*.json", "web/**/*"]

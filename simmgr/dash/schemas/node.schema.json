@@ -1,0 +1,364 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://simmgr.invalid/dash/schemas/node.schema.json",
+  "allOf": [
+    {
+      "$ref": "common.schema.json#/$defs/freshness"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "node": {
+          "type": "object",
+          "properties": {
+            "node": {
+              "type": "string"
+            },
+            "digest": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "tool": {
+              "type": "string"
+            },
+            "schema": {
+              "type": "string"
+            },
+            "behavior": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "status": {
+              "type": "string"
+            },
+            "state": {
+              "$ref": "common.schema.json#/$defs/state"
+            },
+            "live": {
+              "type": "boolean"
+            },
+            "live_note": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "attempt_count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "artifact_path": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "first_seen_at": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "ISO 8601 time, UTC, or null when unknown"
+            },
+            "updated_at": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "ISO 8601 time, UTC, or null when unknown"
+            },
+            "tool_version": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "artifact_path",
+            "attempt_count",
+            "behavior",
+            "digest",
+            "first_seen_at",
+            "kind",
+            "live",
+            "live_note",
+            "node",
+            "schema",
+            "state",
+            "status",
+            "tool",
+            "tool_version",
+            "updated_at"
+          ]
+        },
+        "explain": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "refs": {
+              "type": "array",
+              "items": {
+                "$ref": "common.schema.json#/$defs/node_ref"
+              }
+            }
+          },
+          "required": [
+            "refs",
+            "text"
+          ]
+        },
+        "parents": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/node_ref"
+          }
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/node_ref"
+          }
+        },
+        "studies": {
+          "type": "object",
+          "properties": {
+            "total": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "study": {
+                    "type": "string"
+                  },
+                  "role": {
+                    "type": "string"
+                  },
+                  "set": {
+                    "type": "string"
+                  },
+                  "sheet": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "role",
+                  "set",
+                  "sheet",
+                  "study"
+                ]
+              }
+            }
+          },
+          "required": [
+            "items",
+            "total"
+          ]
+        },
+        "spec": {
+          "anyOf": [
+            {
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "axis_paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "result": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "summary": {
+                  "anyOf": [
+                    {
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "files": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "path": {
+                        "type": "string"
+                      },
+                      "size": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "path",
+                      "size"
+                    ]
+                  }
+                },
+                "created_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "ISO 8601 time, UTC, or null when unknown"
+                },
+                "elapsed_seconds": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "tool": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "tool_version": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "simmgr_version": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "created_at",
+                "elapsed_seconds",
+                "files",
+                "simmgr_version",
+                "summary",
+                "tool",
+                "tool_version"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "attempts": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/attempt_row"
+          }
+        },
+        "timeline": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "time": {
+                "type": "string"
+              },
+              "event": {
+                "type": "string"
+              },
+              "source": {
+                "enum": [
+                  "events",
+                  "attempt",
+                  "group_log"
+                ]
+              },
+              "attempt_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "detail": {
+                "type": "object"
+              }
+            },
+            "required": [
+              "attempt_id",
+              "detail",
+              "event",
+              "source",
+              "time"
+            ]
+          }
+        },
+        "claim": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "owner": {
+                  "type": "object"
+                },
+                "heartbeat_age_seconds": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "stale": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "heartbeat_age_seconds",
+                "owner",
+                "stale"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "commands": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/command"
+          }
+        }
+      },
+      "required": [
+        "attempts",
+        "axis_paths",
+        "children",
+        "claim",
+        "commands",
+        "explain",
+        "node",
+        "parents",
+        "result",
+        "spec",
+        "studies",
+        "timeline"
+      ],
+      "title": "GET /api/p/{pid}/node/{id}: the node panel (3.5)"
+    }
+  ]
+}

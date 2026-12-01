@@ -1,0 +1,108 @@
+{
+ "project": "demo",
+ "fingerprint": "r929792-1764614848.0-plan_002-g1764615100.0",
+ "registry_as_of": "2026-12-01T18:47:28+00:00",
+ "live_as_of": "2026-12-01T19:02:10+00:00",
+ "by": [
+  "label.scenario",
+  "label.sweep",
+  "replicate.population",
+  "kind"
+ ],
+ "unit": "node",
+ "where": null,
+ "path": [
+  "am_from_rm",
+  "Large-Me"
+ ],
+ "sort": "key",
+ "offset": 0,
+ "limit": 500,
+ "here": {
+  "key": "Large-Me",
+  "dimension": "label.sweep",
+  "label": "Large-Me",
+  "counts": {
+   "done": 2,
+   "running": 1,
+   "queued": 1,
+   "pending": 0,
+   "blocked": 0,
+   "failed": 0,
+   "total": 4
+  },
+  "live": 0,
+  "studies": 2,
+  "problems": 0
+ },
+ "children": [
+  {
+   "key": 0,
+   "dimension": "replicate.population",
+   "label": "0",
+   "counts": {
+    "done": 2,
+    "running": 0,
+    "queued": 1,
+    "pending": 0,
+    "blocked": 0,
+    "failed": 0,
+    "total": 3
+   },
+   "live": 0,
+   "studies": 1,
+   "shared": 2,
+   "elapsed_seconds": 18.2,
+   "allocated_cpu_hours": 1.083,
+   "used_cpu_hours": 0.0051,
+   "peak_rss_gb": 2.4,
+   "last_change": "2026-12-01T18:40:02+00:00",
+   "problems": 0,
+   "has_children": true,
+   "squares": [
+    "done",
+    "done",
+    "queued"
+   ],
+   "href": null
+  },
+  {
+   "key": 1,
+   "dimension": "replicate.population",
+   "label": "1",
+   "counts": {
+    "done": 2,
+    "running": 1,
+    "queued": 0,
+    "pending": 0,
+    "blocked": 0,
+    "failed": 0,
+    "total": 3
+   },
+   "live": 0,
+   "studies": 1,
+   "shared": 2,
+   "elapsed_seconds": 18.2,
+   "allocated_cpu_hours": 1.083,
+   "used_cpu_hours": 0.0051,
+   "peak_rss_gb": 2.4,
+   "last_change": "2026-12-01T18:55:10+00:00",
+   "problems": 0,
+   "has_children": true,
+   "squares": [
+    "done",
+    "done",
+    "running"
+   ],
+   "href": null
+  }
+ ],
+ "children_total": 2,
+ "leaves": null,
+ "leaves_total": 0,
+ "command": {
+  "label": "This selection on the command line",
+  "command": "simmgr select --project-config /scratch/demo/project/project_config.yaml",
+  "note": null
+ }
+}

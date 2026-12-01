@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://simmgr.invalid/dash/schemas/log.schema.json",
+  "allOf": [
+    {
+      "$ref": "common.schema.json#/$defs/freshness"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "attempt": {
+          "type": "string"
+        },
+        "stream": {
+          "enum": [
+            "out",
+            "err",
+            "group",
+            "events"
+          ]
+        },
+        "path": {
+          "type": "string"
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tail": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "shared_by": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "attempt",
+        "lines",
+        "path",
+        "shared_by",
+        "size",
+        "stream",
+        "tail",
+        "truncated"
+      ],
+      "title": "GET /api/p/{pid}/log: the tail of one log"
+    }
+  ]
+}

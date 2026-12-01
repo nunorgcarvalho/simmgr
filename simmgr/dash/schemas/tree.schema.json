@@ -1,0 +1,143 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://simmgr.invalid/dash/schemas/tree.schema.json",
+  "allOf": [
+    {
+      "$ref": "common.schema.json#/$defs/freshness"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "by": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "unit": {
+          "enum": [
+            "node",
+            "attempt"
+          ]
+        },
+        "where": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "path": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/dimension_key"
+          }
+        },
+        "sort": {
+          "type": "string"
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "here": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "$ref": "common.schema.json#/$defs/dimension_key"
+            },
+            "dimension": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "label": {
+              "type": "string"
+            },
+            "counts": {
+              "$ref": "common.schema.json#/$defs/counts"
+            },
+            "live": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "studies": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "problems": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "counts",
+            "dimension",
+            "key",
+            "label",
+            "live",
+            "problems",
+            "studies"
+          ]
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/tree_row"
+          }
+        },
+        "children_total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "leaves": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "$ref": "common.schema.json#/$defs/leaf_node"
+                  },
+                  {
+                    "$ref": "common.schema.json#/$defs/attempt_row"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "leaves_total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "command": {
+          "$ref": "common.schema.json#/$defs/command"
+        }
+      },
+      "required": [
+        "by",
+        "children",
+        "children_total",
+        "command",
+        "here",
+        "leaves",
+        "leaves_total",
+        "limit",
+        "offset",
+        "path",
+        "sort",
+        "unit",
+        "where"
+      ],
+      "title": "GET /api/p/{pid}/tree: one level of the tree under path"
+    }
+  ]
+}

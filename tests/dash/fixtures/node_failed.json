@@ -1,0 +1,155 @@
+{
+ "project": "demo",
+ "fingerprint": "r929792-1764614848.0-plan_002-g1764615100.0",
+ "registry_as_of": "2026-12-01T18:47:28+00:00",
+ "live_as_of": "2026-12-01T19:02:10+00:00",
+ "node": {
+  "node": "cc03msr000000003",
+  "digest": "cc03msr000000003000000000000000000000000000000000000000000000000",
+  "kind": "measure",
+  "tool": "demo.tool:tool",
+  "schema": "demo.measure/1",
+  "behavior": 1,
+  "status": "failed_oom",
+  "state": "failed",
+  "live": false,
+  "live_note": null,
+  "attempt_count": 1,
+  "artifact_path": null,
+  "first_seen_at": "2026-12-01T18:13:34+00:00",
+  "updated_at": "2026-12-01T18:45:48+00:00",
+  "tool_version": null
+ },
+ "explain": {
+  "text": "failed: out of memory on attempt 1 (4 GB allocated, peak 4.0 GB from slurm)",
+  "refs": []
+ },
+ "parents": [
+  {
+   "node": "bb02trt000000002",
+   "kind": "traits",
+   "status": "succeeded",
+   "state": "done",
+   "live": false,
+   "input": "traits"
+  }
+ ],
+ "children": [],
+ "studies": {
+  "total": 1,
+  "items": [
+   {
+    "study": "s3a0000000000003",
+    "role": "measure:main",
+    "set": "core",
+    "sheet": "demo-core"
+   }
+  ]
+ },
+ "spec": {
+  "estimator": "he",
+  "n_sample": 2000,
+  "traits": {
+   "$ref": "traits"
+  }
+ },
+ "axis_paths": [],
+ "result": null,
+ "attempts": [
+  {
+   "attempt_id": "cc03msr000000003_a1",
+   "node": "cc03msr000000003",
+   "kind": "measure",
+   "attempt": 1,
+   "status": "failed_oom",
+   "state": "failed",
+   "live": false,
+   "live_note": null,
+   "plan": "plan_001",
+   "wave": 2,
+   "array": "array_003",
+   "group_id": "group_00007",
+   "slurm_job_id": "61433626",
+   "slurm_array_task_id": "3",
+   "allocated": {
+    "time_minutes": 10,
+    "ram_gb": 4.0,
+    "cpus": 1
+   },
+   "used": {
+    "elapsed_seconds": 122.0,
+    "max_rss_gb": 4.0,
+    "max_rss_source": "slurm"
+   },
+   "submitted_at": "2026-12-01T18:13:36+00:00",
+   "started_at": "2026-12-01T18:19:00+00:00",
+   "ended_at": "2026-12-01T18:21:02+00:00",
+   "exit_code": 137,
+   "exit_reason": "OUT_OF_MEMORY",
+   "verdict": "oom"
+  }
+ ],
+ "timeline": [
+  {
+   "time": "2026-12-01T18:13:36+00:00",
+   "event": "submitted",
+   "source": "attempt",
+   "attempt_id": "cc03msr000000003_a1",
+   "detail": {
+    "slurm_job_id": "61433626",
+    "array_task": "3"
+   }
+  },
+  {
+   "time": "2026-12-01T18:19:00+00:00",
+   "event": "claimed",
+   "source": "events",
+   "attempt_id": "cc03msr000000003_a1",
+   "detail": {}
+  },
+  {
+   "time": "2026-12-01T18:19:00+00:00",
+   "event": "started",
+   "source": "events",
+   "attempt_id": "cc03msr000000003_a1",
+   "detail": {}
+  },
+  {
+   "time": "2026-12-01T18:19:01+00:00",
+   "event": "parent_loaded",
+   "source": "events",
+   "attempt_id": "cc03msr000000003_a1",
+   "detail": {
+    "input": "traits"
+   }
+  },
+  {
+   "time": "2026-12-01T18:21:02+00:00",
+   "event": "ended",
+   "source": "attempt",
+   "attempt_id": "cc03msr000000003_a1",
+   "detail": {
+    "status": "failed_oom",
+    "exit_code": 137
+   }
+  }
+ ],
+ "claim": null,
+ "commands": [
+  {
+   "label": "Retry with more memory",
+   "command": "simmgr plan --project-config /scratch/demo/project/project_config.yaml --where 'node=cc03msr000000003' --retry-policy oom",
+   "note": null
+  },
+  {
+   "label": "Run locally",
+   "command": "simmgr run-node --project-config /scratch/demo/project/project_config.yaml --node cc03msr000000003",
+   "note": null
+  },
+  {
+   "label": "Show its directory",
+   "command": "ls /scratch/demo/project/nodes/cc03msr000000003",
+   "note": null
+  }
+ ]
+}

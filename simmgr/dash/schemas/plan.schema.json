@@ -1,0 +1,292 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://simmgr.invalid/dash/schemas/plan.schema.json",
+  "allOf": [
+    {
+      "$ref": "common.schema.json#/$defs/freshness"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "plan": {
+          "type": "object",
+          "properties": {
+            "plan_id": {
+              "type": "string"
+            },
+            "created_at": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "ISO 8601 time, UTC, or null when unknown"
+            },
+            "submitted_at": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "ISO 8601 time, UTC, or null when unknown"
+            },
+            "status": {
+              "type": "string"
+            },
+            "selection": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "resource_model_id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "nodes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "arrays": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "groups": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "waves": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "cpu_hours_allocated": {
+              "type": "number"
+            },
+            "cpu_hours_used": {
+              "type": "number"
+            },
+            "flags": {
+              "type": "object"
+            },
+            "counts": {
+              "$ref": "common.schema.json#/$defs/counts"
+            },
+            "live": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "arrays",
+            "counts",
+            "cpu_hours_allocated",
+            "cpu_hours_used",
+            "created_at",
+            "flags",
+            "groups",
+            "live",
+            "nodes",
+            "plan_id",
+            "resource_model_id",
+            "selection",
+            "status",
+            "submitted_at",
+            "waves"
+          ]
+        },
+        "waves": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "wave": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "arrays": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "array_id": {
+                      "type": "string"
+                    },
+                    "slurm_job_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "request": {
+                      "$ref": "common.schema.json#/$defs/allocation"
+                    },
+                    "tasks": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "task_states": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "index": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "group_id": {
+                            "type": "string"
+                          },
+                          "state": {
+                            "$ref": "common.schema.json#/$defs/state"
+                          },
+                          "slurm_state": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "nodes": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "live": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "group_id",
+                          "index",
+                          "live",
+                          "nodes",
+                          "slurm_state",
+                          "state"
+                        ]
+                      }
+                    },
+                    "counts": {
+                      "$ref": "common.schema.json#/$defs/counts"
+                    },
+                    "longest_elapsed_seconds": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "limit_seconds": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "largest_peak_gb": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "depends_on": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "depends_on_jobs": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "pending_reason": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "submission": {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "error": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "error",
+                        "status"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "array_id",
+                    "counts",
+                    "depends_on",
+                    "depends_on_jobs",
+                    "largest_peak_gb",
+                    "limit_seconds",
+                    "longest_elapsed_seconds",
+                    "pending_reason",
+                    "request",
+                    "slurm_job_id",
+                    "submission",
+                    "task_states",
+                    "tasks"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "arrays",
+              "wave"
+            ]
+          }
+        },
+        "skipped": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "node": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "node",
+              "reason"
+            ]
+          }
+        },
+        "sbatch_commands": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "plan",
+        "sbatch_commands",
+        "skipped",
+        "waves"
+      ],
+      "title": "GET /api/p/{pid}/plan/{id}: one plan as lanes by wave (4.3)"
+    }
+  ]
+}

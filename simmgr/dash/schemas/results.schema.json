@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://simmgr.invalid/dash/schemas/results.schema.json",
+  "allOf": [
+    {
+      "$ref": "common.schema.json#/$defs/freshness"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "kinds": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string"
+              },
+              "nodes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "done": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "n_records": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "n_errors": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "done",
+              "kind",
+              "n_errors",
+              "n_records",
+              "nodes"
+            ]
+          }
+        },
+        "panels": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "description": "simmgr.panel/1 objects, drawn as given"
+          }
+        },
+        "panel_errors": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/sidecar_error"
+          }
+        }
+      },
+      "required": [
+        "kinds",
+        "panel_errors",
+        "panels"
+      ],
+      "title": "GET /api/p/{pid}/results: the results page (4.6)"
+    }
+  ]
+}

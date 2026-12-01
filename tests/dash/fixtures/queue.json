@@ -1,0 +1,118 @@
+{
+ "available": true,
+ "as_of": "2026-12-01T19:02:10+00:00",
+ "fairshare": {
+  "value": 0.412,
+  "as_of": "2026-12-01T18:55:00+00:00",
+  "raw": "nur479|0.412"
+ },
+ "starts_as_of": "2026-12-01T19:00:00+00:00",
+ "totals": {
+  "running": 3,
+  "pending": 1
+ },
+ "groups": [
+  {
+   "project": "demo",
+   "title": "Demo verification",
+   "closed": false,
+   "plans": [
+    {
+     "plan": "plan_002",
+     "arrays": [
+      {
+       "array": "array_001",
+       "array_job_id": "61440010",
+       "jobs": [
+        {
+         "job_id": "61440010_1",
+         "array_job_id": "61440010",
+         "array_task": "1",
+         "name": "simmgr_plan_002_array_001",
+         "state": "RUNNING",
+         "reason": null,
+         "elapsed_seconds": 30.0,
+         "limit_seconds": 1800.0,
+         "node": "compute-a-01",
+         "start_estimate": null,
+         "project": "demo",
+         "plan": "plan_002",
+         "array": "array_001"
+        }
+       ]
+      },
+      {
+       "array": "array_002",
+       "array_job_id": "61440011",
+       "jobs": [
+        {
+         "job_id": "61440011_1",
+         "array_job_id": "61440011",
+         "array_task": "1",
+         "name": "simmgr_plan_002_array_002",
+         "state": "PENDING",
+         "reason": "Dependency",
+         "elapsed_seconds": null,
+         "limit_seconds": 1800.0,
+         "node": null,
+         "start_estimate": "2026-12-01T19:30:00+00:00",
+         "project": "demo",
+         "plan": "plan_002",
+         "array": "array_002"
+        },
+        {
+         "job_id": "61440011_2",
+         "array_job_id": "61440011",
+         "array_task": "2",
+         "name": "simmgr_plan_002_array_002",
+         "state": "RUNNING",
+         "reason": null,
+         "elapsed_seconds": 420.0,
+         "limit_seconds": 1800.0,
+         "node": "compute-a-02",
+         "start_estimate": null,
+         "project": "demo",
+         "plan": "plan_002",
+         "array": "array_002"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "project": null,
+   "title": "other jobs",
+   "closed": true,
+   "plans": [
+    {
+     "plan": null,
+     "arrays": [
+      {
+       "array": null,
+       "array_job_id": null,
+       "jobs": [
+        {
+         "job_id": "61423023",
+         "array_job_id": null,
+         "array_task": null,
+         "name": "interactive",
+         "state": "RUNNING",
+         "reason": null,
+         "elapsed_seconds": 7200.0,
+         "limit_seconds": 43200.0,
+         "node": "compute-b-16",
+         "start_estimate": null,
+         "project": null,
+         "plan": null,
+         "array": null
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,21 @@
+{
+ "project": "demo",
+ "fingerprint": "r929792-1764614848.0-plan_002-g1764615100.0",
+ "registry_as_of": "2026-12-01T18:47:28+00:00",
+ "live_as_of": "2026-12-01T19:02:10+00:00",
+ "attempt": "cc03msr000000003_a1",
+ "stream": "err",
+ "path": "logs/slurm/plan_001_array_003.61433626_3.err",
+ "size": 240,
+ "tail": 200,
+ "truncated": false,
+ "lines": [
+  "Traceback (most recent call last):",
+  "  File \"run.py\", line 10, in <module>",
+  "MemoryError",
+  "slurmstepd: error: Detected 1 oom_kill event in StepId=61433626_3.batch."
+ ],
+ "shared_by": [
+  "cc03msr000000003"
+ ]
+}

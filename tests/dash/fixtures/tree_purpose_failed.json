@@ -1,0 +1,73 @@
+{
+ "project": "demo",
+ "fingerprint": "r929792-1764614848.0-plan_002-g1764615100.0",
+ "registry_as_of": "2026-12-01T18:47:28+00:00",
+ "live_as_of": "2026-12-01T19:02:10+00:00",
+ "by": [
+  "label.scenario",
+  "label.sweep",
+  "replicate.population",
+  "kind"
+ ],
+ "unit": "node",
+ "where": "status=failed",
+ "path": [],
+ "sort": "key",
+ "offset": 0,
+ "limit": 500,
+ "here": {
+  "key": null,
+  "dimension": null,
+  "label": "all",
+  "counts": {
+   "done": 0,
+   "running": 0,
+   "queued": 0,
+   "pending": 0,
+   "blocked": 0,
+   "failed": 1,
+   "total": 1
+  },
+  "live": 0,
+  "studies": 1,
+  "problems": 1
+ },
+ "children": [
+  {
+   "key": "am_from_rm",
+   "dimension": "label.scenario",
+   "label": "am_from_rm",
+   "counts": {
+    "done": 0,
+    "running": 0,
+    "queued": 0,
+    "pending": 0,
+    "blocked": 0,
+    "failed": 1,
+    "total": 1
+   },
+   "live": 0,
+   "studies": 1,
+   "shared": 0,
+   "elapsed_seconds": 122.0,
+   "allocated_cpu_hours": 0.167,
+   "used_cpu_hours": 0.0339,
+   "peak_rss_gb": 4.0,
+   "last_change": "2026-12-01T18:21:02+00:00",
+   "problems": 1,
+   "has_children": true,
+   "squares": [
+    "failed"
+   ],
+   "href": "https://example.invalid/report/index.html#scenario-am_from_rm"
+  }
+ ],
+ "children_total": 1,
+ "leaves": null,
+ "leaves_total": 0,
+ "command": {
+  "label": "This selection on the command line",
+  "command": "simmgr select --project-config /scratch/demo/project/project_config.yaml --where 'status=failed'",
+  "note": null
+ }
+}
