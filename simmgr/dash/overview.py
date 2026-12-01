@@ -24,7 +24,9 @@ if TYPE_CHECKING:
 _PROBLEM_WORDS = {"oom": "out of memory", "timeout": "timed out", "tool_error": "failed", "blocked": "blocked",
                   "finished_with_errors": "finished with errors", "plan_partly_submitted": "plan partly submitted",
                   "stale_claim": "stale claim", "ended_not_collected": "ended, not collected",
-                  "pending_long": "pending for long", "sidecar_error": "sidecar problem"}
+                  "pending_long": "pending for long", "sidecar_error": "sidecar problem",
+                  "at_ceiling": "at the ceiling", "attempts_exhausted": "attempts exhausted",
+                  "other_version": "built by another version", "time_capped": "capped at the limit"}
 
 
 def now_iso() -> str:
@@ -80,7 +82,7 @@ def hierarchies(card: dict[str, Any]) -> tuple[list[dict[str, Any]], str]:
 
 def problems_of(project: "Project", view: "View", slurm: "SlurmWatch | None") -> list[dict[str, Any]]:
     return project_problems(view, project.id, project.config_path, project.nodes_dir, jobs_of(view, slurm),
-                            project.sidecars().problems)
+                            project.sidecars().problems, config=project.config)
 
 
 def summary(project: "Project", view: "View", slurm: "SlurmWatch | None") -> dict[str, Any]:
