@@ -10,6 +10,8 @@ from .ingest_manifest import ingest_manifest
 from .init_project import init_project
 from .plan_jobs import plan_jobs
 from .query_runs import query_runs, should_print_status_summary, status_summary_text
+from .node_commands import run_node_command, run_node_group_command
+from .claims import DEFAULT_STALE_AFTER
 from .resources import learn_resources
 from .run_group import run_group
 from .run_local import format_summary, run_local
@@ -77,6 +79,19 @@ def main(argv: list[str] | None = None) -> int:
     one.add_argument("--global-config")
     one.add_argument("--attempt-id", required=True)
 
+    node = sub.add_parser("run-node", help="build one node's artifact (skips a complete node, refuses a claimed one)")
+    _project_args(node)
+    node.add_argument("--node", required=True)
+    _node_run_args(node)
+
+    ngroup = sub.add_parser("run-node-group", help="build several nodes in one process with a cache of loaded parents")
+    _project_args(ngroup)
+    ngroup.add_argument("--node", action="append", default=[], help="repeatable")
+    ngroup.add_argument("--nodes-file", help="file with one node id per line")
+    ngroup.add_argument("--cache-size", type=int, default=2)
+    ngroup.add_argument("--group-log")
+    _node_run_args(ngroup)
+
     local = sub.add_parser("run-local")
     _project_args(local)
     local.add_argument("--spec", required=True)
@@ -138,6 +153,16 @@ def main(argv: list[str] | None = None) -> int:
         return run_group(args.project_config, args.plan_id, args.group_id, args.array_id, args.array_task_index, args.global_config)
     elif args.command == "run-one":
         return run_one(args.project_config, args.attempt_id, args.global_config)
+    elif args.command == "run-node":
+        return run_node_command(args.project_config, args.node, args.tool, args.force, args.stale_after, args.global_config)
+    elif args.command == "run-node-group":
+        ids = list(args.node)
+        if args.nodes_file:
+            ids += [line.strip() for line in open(args.nodes_file, encoding="utf-8") if line.strip()]
+        if not ids:
+            parser.error("run-node-group needs --node or --nodes-file")
+        return run_node_group_command(args.project_config, ids, args.tool, args.force, args.stale_after, args.cache_size,
+                                      args.group_log, args.global_config)
     elif args.command == "run-local":
         summary = run_local(args.project_config, args.spec, args.force, args.dry_run, args.global_config)
         print(format_summary(summary), end="")
@@ -150,6 +175,12 @@ def main(argv: list[str] | None = None) -> int:
 
         launch_dashboard(args.project_config, args.global_config, args.host, args.port, args.launch_browser)
     return 0
+
+
+def _node_run_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--tool", help="module:object; default: the tool recorded in the registry")
+    parser.add_argument("--force", action="store_true", help="rebuild even if the artifact is complete")
+    parser.add_argument("--stale-after", type=float, default=DEFAULT_STALE_AFTER, help="seconds without a heartbeat before a claim is stale")
 
 
 def _project_args(parser: argparse.ArgumentParser) -> None:
