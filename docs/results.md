@@ -30,6 +30,14 @@ record), sorted by collection path, study id, node id, record position, with sch
 node_status, local_names, study_nodes, parents, artifact, record` (the record untouched). Counts
 of selected nodes without a complete artifact or without records go to standard error.
 
+A selected node that failed (any `failed_*` status) or is blocked contributes one **error row** per
+study that uses it, with the same fields and `node_status` set to the node's status; its `record` is
+`{"schema": "simmgr.node_error/1", node_id, kind, status, reason, parents_not_succeeded, spec}`
+(`reason` is the last real attempt's exit reason; `spec` is the node's complete spec, which tells a
+tool's reader what the node was meant to produce). A tool that knows how to read the spec turns an
+error row into its own error lines (popstatgensim: one `psgs.measurement_error/1` per request).
+`error_rows` is in the counts on standard error.
+
 ## diff-sheet
 `simmgr diff-sheet --sheet EDITED.yaml [--profile P] [--against SHEET_ID] [--list]` expands the
 file (nothing is written) and compares with the latest sheet registered from the same file (or

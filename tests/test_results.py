@@ -399,3 +399,44 @@ def test_cli_commands_end_to_end(built, tmp_path: Path, capsys) -> None:
     assert main(["diff-sheet", "--project-config", proj.cfg, "--sheet", str(path), "--list"]) == 0
     d = json.loads(capsys.readouterr().out)
     assert d["nodes"]["orphaned"] == [] and len(d["studies"]["dropped"]) == 2  # the nested sheet still uses those nodes
+
+
+def test_failed_and_blocked_nodes_export_error_rows(proj: Project, tmp_path: Path) -> None:
+    exp = proj.register(NESTED)
+    proj.build(exp)
+    # a population fails after the fact: its artifact is gone and its descendants cannot run
+    est = [n.id for n in exp.nodes if n.kind == "estimate"]
+    import shutil
+    shutil.rmtree(proj.nodes / est[0] / "artifact")
+    proj.set_status(est[0], "failed_oom")
+    with proj.conn() as conn:
+        conn.execute("UPDATE attempts SET exit_reason = 'oom killed' WHERE node_id = ?", (est[0],))
+        conn.commit()
+    out = tmp_path / "results.jsonl"
+    with proj.conn() as conn:
+        counts = export_results(conn, proj.nodes, out)
+    lines = [json.loads(line) for line in out.read_text().splitlines()]
+    errors = [r for r in lines if r["record"]["schema"] == "simmgr.node_error/1"]
+    assert counts["error_rows"] == len(errors) >= 1
+    for row in errors:
+        rec = row["record"]
+        assert row["node_id"] == est[0] and row["node_status"] == "failed_oom" and rec["status"] == "failed_oom"
+        assert rec["reason"] == "oom killed" and rec["kind"] == "estimate" and rec["spec"]["estimator"] == "mean"
+        assert row["study_id"] and row["collection_path"]
+    # one error row per study that uses the failed node, and no other node is missing from the export
+    with proj.conn() as conn:
+        users = conn.execute("SELECT COUNT(DISTINCT study_id) FROM study_nodes WHERE node_id = ?", (est[0],)).fetchone()[0]
+    assert len(errors) == users
+
+
+def test_blocked_node_error_row_names_the_unmet_parent(proj: Project, tmp_path: Path) -> None:
+    exp = proj.register(NESTED)
+    pop = next(n.id for n in exp.nodes if n.kind == "population")
+    proj.set_status(pop, "failed_simulator_error")
+    with proj.conn() as conn:
+        rows_, stats = result_rows(conn, proj.nodes)
+    blocked = [r for r in rows_ if r["node_status"] == "blocked"]
+    assert blocked and stats["error_rows"] == len(rows_)
+    unmet = [r for r in blocked if pop in {v["node_id"] for v in r["record"]["parents_not_succeeded"].values()}]
+    assert unmet and all(v["status"] == "failed_simulator_error" for r in unmet for v in r["record"]["parents_not_succeeded"].values()
+                         if v["node_id"] == pop)

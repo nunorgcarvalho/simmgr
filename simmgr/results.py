@@ -30,13 +30,15 @@ from pathlib import Path
 from typing import Any
 
 from .artifacts import check_artifact
+from . import status as st
 from .atomic_io import atomic_write_text
 from .canonical import loads_strict
-from .nodestore import artifact_dir
+from .nodestore import artifact_dir, read_spec
 from .registry import parents, rows
 from .selection import select
 
 RESULT_SCHEMA = "simmgr.result/1"
+ERROR_SCHEMA = "simmgr.node_error/1"
 RECORDS_JSONL = "records.jsonl"
 RECORDS_JSON = "records.json"
 
@@ -66,6 +68,26 @@ def read_records(nodes_dir: str | Path, node_id: str) -> list[dict[str, Any]] | 
     return records
 
 
+_ERROR_STATUSES = st.FAILED | {st.BLOCKED, st.BLOCKED_BY_PARENT}
+
+
+def _error_record(conn: sqlite3.Connection, nodes_dir: str | Path, node_id: str, node_rows: dict[str, Any]) -> dict[str, Any]:
+    """The record of the error row of a failed or blocked node (``simmgr.node_error/1``).
+
+    It names the node, its kind and status, why its last attempt ended, and each parent that has not
+    succeeded; ``spec`` is the node's complete spec, so a tool's reader can tell what the node was
+    meant to produce (for popstatgensim, which measurement requests it cost).
+    """
+    last = conn.execute(
+        "SELECT exit_reason FROM attempts WHERE node_id = ? AND status NOT IN ('blocked_by_parent', 'claimed_elsewhere') "
+        "ORDER BY attempt DESC LIMIT 1", (node_id,)).fetchone()
+    unmet = {name: {"node_id": p, "status": node_rows[p]["status"]}
+             for name, p in sorted(parents(conn, node_id).items()) if node_rows[p]["status"] != st.SUCCEEDED}
+    return {"schema": ERROR_SCHEMA, "node_id": node_id, "kind": node_rows[node_id]["kind"],
+            "status": node_rows[node_id]["status"], "reason": (last["exit_reason"] if last else None),
+            "parents_not_succeeded": unmet, "spec": read_spec(nodes_dir, node_id)}
+
+
 def result_rows(
     conn: sqlite3.Connection, nodes_dir: str | Path, expression: str | None = None, sheet: str | None = None
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
@@ -78,7 +100,8 @@ def result_rows(
     local: dict[str, dict[str, str]] = {}
     for r in rows(conn, "SELECT study_id, local_name, node_id FROM study_nodes ORDER BY study_id, local_name"):
         local.setdefault(r["study_id"], {})[r["local_name"]] = r["node_id"]
-    stats = {"nodes_selected": len({p[1] for p in selection.pairs}), "nodes_without_artifact": 0, "nodes_without_records": 0}
+    stats = {"nodes_selected": len({p[1] for p in selection.pairs}), "nodes_without_artifact": 0, "nodes_without_records": 0,
+             "error_rows": 0}
     cache: dict[str, list | None] = {}
     out = []
     counted: set[str] = set()
@@ -91,7 +114,8 @@ def result_rows(
                 counted.add(node_id)
                 key = "nodes_without_artifact" if not check_artifact(nodes_dir, node_id) else "nodes_without_records"
                 stats[key] += 1
-            continue
+            if node_rows[node_id]["status"] not in _ERROR_STATUSES:
+                continue
         study, mapping = studies[study_id], local[study_id]
         base = {
             "schema": RESULT_SCHEMA,
@@ -108,6 +132,10 @@ def result_rows(
             "parents": parents(conn, node_id),
             "artifact": str(artifact_dir(nodes_dir, node_id)),
         }
+        if records is None:
+            out.append({**base, "record": _error_record(conn, nodes_dir, node_id, node_rows)})
+            stats["error_rows"] += 1
+            continue
         for record in records:
             out.append({**base, "record": record})
     return out, stats
