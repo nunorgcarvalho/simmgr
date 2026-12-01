@@ -9,7 +9,9 @@ import numpy as np
 from scipy.optimize import minimize
 from scipy.special import log_ndtr
 
+from . import status as st
 from .canonical import parse_params_json
+from .flat import attach_params
 from .config import configured_path, load_project_config, project_path, registry_path, state_path
 from .mini_yaml import load_yaml
 from .registry import connect, rows
@@ -49,16 +51,16 @@ def learn_resources(project_config: str | Path | None = None, global_config: str
         runtime_data = rows(
             conn,
             """
-            SELECT a.elapsed_seconds, p.params_json
-            FROM attempts a JOIN param_sets p USING(param_set_id)
+            SELECT a.node_id, a.elapsed_seconds
+            FROM attempts a
             WHERE a.status = 'succeeded' AND a.elapsed_seconds IS NOT NULL
             """,
         )
         memory_data = rows(
             conn,
             """
-            SELECT a.status, a.allocated_ram_gb, a.max_rss_gb, a.max_rss_source, p.params_json
-            FROM attempts a JOIN param_sets p USING(param_set_id)
+            SELECT a.node_id, a.status, a.allocated_ram_gb, a.max_rss_gb, a.max_rss_source
+            FROM attempts a
             WHERE a.allocated_ram_gb IS NOT NULL
               AND (
                 (a.status = 'succeeded')
@@ -66,6 +68,8 @@ def learn_resources(project_config: str | Path | None = None, global_config: str
               )
             """,
         )
+    attach_params(config, runtime_data)
+    attach_params(config, memory_data)
     if len(runtime_data) < 2:
         raise SystemExit("Need at least two successful attempts with elapsed_seconds to learn resources")
     feature_names, matrix = _feature_matrix([parse_params_json(r["params_json"]) for r in runtime_data], feature_cfg)
@@ -129,7 +133,7 @@ def predict_for_runs(config: dict[str, Any], run_rows: list[dict[str, Any]], res
     if model_path and model_path.exists():
         model = json.loads(model_path.read_text(encoding="utf-8"))
     predictions = []
-    latest_attempts = _latest_attempts(config, [r["run_id"] for r in run_rows])
+    latest_attempts = _latest_attempts(config, [r["node_id"] for r in run_rows])
     for run in run_rows:
         params = parse_params_json(run["params_json"])
         if model:
@@ -145,7 +149,7 @@ def predict_for_runs(config: dict[str, Any], run_rows: list[dict[str, Any]], res
             predicted_ram = float(resources["default_ram_gb"])
             reason = "fallback"
             model_id = "fallback"
-        latest = latest_attempts.get(run["run_id"])
+        latest = latest_attempts.get(run["node_id"])
         if retry_policy == "oom" and latest and latest.get("allocated_ram_gb"):
             predicted_ram = max(predicted_ram, float(latest["allocated_ram_gb"]) * float(resources["oom_retry_multiplier"]))
             reason = "retry after OOM"
@@ -168,7 +172,7 @@ def predict_for_runs(config: dict[str, Any], run_rows: list[dict[str, Any]], res
             reason = f"{reason}; {resource_limit_status}"
         predictions.append(
             {
-                "run_id": run["run_id"],
+                "node_id": run["node_id"],
                 "param_set_id": run["param_set_id"],
                 "predicted_time_minutes": f"{predicted_time:.3f}",
                 "predicted_ram_gb": f"{predicted_ram:.3f}",
@@ -268,9 +272,9 @@ def _memory_observations(rows_: list[dict[str, Any]]) -> list[dict[str, Any]]:
         params = parse_params_json(item["params_json"])
         if item.get("max_rss_gb") is not None and item.get("max_rss_source") == "slurm":
             observations.append({"kind": "exact", "value": float(item["max_rss_gb"]), "params": params})
-        elif item.get("status") == "succeeded" and item.get("allocated_ram_gb") is not None:
+        elif item.get("status") == st.SUCCEEDED and item.get("allocated_ram_gb") is not None:
             observations.append({"kind": "upper", "value": float(item["allocated_ram_gb"]), "params": params})
-        elif item.get("status") == "failed_oom" and item.get("allocated_ram_gb") is not None:
+        elif item.get("status") == st.FAILED_OOM and item.get("allocated_ram_gb") is not None:
             observations.append({"kind": "lower", "value": float(item["allocated_ram_gb"]), "params": params})
     return observations
 
@@ -324,9 +328,9 @@ def _latest_attempts(config: dict[str, Any], run_ids: list[str]) -> dict[str, di
             conn,
             f"""
             SELECT a.* FROM attempts a
-            JOIN (SELECT run_id, MAX(attempt) AS attempt FROM attempts WHERE run_id IN ({placeholders}) GROUP BY run_id) x
-            ON a.run_id = x.run_id AND a.attempt = x.attempt
+            JOIN (SELECT node_id, MAX(attempt) AS attempt FROM attempts WHERE node_id IN ({placeholders}) GROUP BY node_id) x
+            ON a.node_id = x.node_id AND a.attempt = x.attempt
             """,
             tuple(run_ids),
         )
-    return {r["run_id"]: r for r in data}
+    return {r["node_id"]: r for r in data}

@@ -4,8 +4,9 @@ from pathlib import Path
 from typing import Any
 
 from .config import configured_path, load_project_config, registry_path
+from . import status as st
 from .logging_utils import read_jsonl
-from .registry import connect, refresh_run_summary, rows, transaction, update_metadata
+from .registry import connect, refresh_statuses, rows, transaction, update_metadata
 from .slurm import classify_slurm_state, sacct_attempt_info
 from .time_utils import utc_now
 from .tsv import read_tsv, write_tsv
@@ -58,7 +59,7 @@ def collect_status(
                     att["attempt_id"],
                 ),
             )
-            refresh_run_summary(conn, att["run_id"])
+        refresh_statuses(conn, {att["node_id"] for att in attempts})
         update_metadata(conn)
     if plan:
         _write_resource_assessment(config, plan)
@@ -70,11 +71,11 @@ def _classify(config: dict[str, Any], attempt: dict[str, Any], group_state: str 
     if not events:
         slurm = sacct_attempt_info(attempt.get("slurm_job_id"), attempt.get("slurm_array_task_id"))
         status = classify_slurm_state(slurm.get("slurm_state")) or _classify_from_slurm_stderr(config, attempt)
-        if group_state == "not_started" and status in {"failed_oom", "failed_timeout", "failed_node", "failed_unknown"}:
-            return "not_started_due_to_group_failure", {"exit_reason": slurm.get("slurm_state") or "group_failed_before_attempt_started"}
+        if group_state == "not_started" and status in {st.FAILED_OOM, st.FAILED_TIMEOUT, st.FAILED_NODE, st.FAILED_UNKNOWN}:
+            return st.NOT_STARTED, {"exit_reason": slurm.get("slurm_state") or "group_failed_before_attempt_started"}
         if status:
             return status, {"exit_reason": slurm.get("slurm_state") or status, **_known_slurm_fields(slurm, include_max_rss=(group_size == 1))}
-        return ("failed_unknown" if attempt["status"] not in {"planned", "submitted"} else attempt["status"], {"exit_reason": "missing_attempt_log"})
+        return (st.FAILED_UNKNOWN if attempt["status"] not in st.ACTIVE else attempt["status"], {"exit_reason": "missing_attempt_log"})
     fields: dict[str, Any] = {}
     metadata = next((e for e in events if e.get("event") == "attempt_metadata"), None)
     if metadata:
@@ -90,26 +91,26 @@ def _classify(config: dict[str, Any], attempt: dict[str, Any], group_state: str 
         fields["ended_at"] = terminal.get("timestamp")
         fields["elapsed_seconds"] = terminal.get("elapsed_seconds")
         fields["exit_code"] = terminal.get("exit_code")
-        status = terminal.get("status") or ("succeeded" if terminal.get("exit_code") == 0 else "failed_simulator_error")
+        status = terminal.get("status") or (st.SUCCEEDED if terminal.get("exit_code") == 0 else st.FAILED_SIMULATOR_ERROR)
         slurm = sacct_attempt_info(attempt.get("slurm_job_id"), attempt.get("slurm_array_task_id"))
         slurm_status = classify_slurm_state(slurm.get("slurm_state")) or _classify_from_slurm_stderr(config, attempt)
-        terminal_succeeded = status == "succeeded" and terminal.get("exit_code") == 0
-        if not terminal_succeeded and slurm_status in {"failed_oom", "failed_timeout", "failed_node"}:
+        terminal_succeeded = status == st.SUCCEEDED and terminal.get("exit_code") == 0
+        if not terminal_succeeded and slurm_status in {st.FAILED_OOM, st.FAILED_TIMEOUT, st.FAILED_NODE}:
             return slurm_status, {"exit_reason": slurm.get("slurm_state") or slurm_status, **fields, **_known_slurm_fields(slurm, include_max_rss=(group_size == 1))}
-        if status == "succeeded" and simulator_terminal and simulator_terminal.get("status") != "succeeded":
-            status = simulator_terminal.get("status", "failed_simulator_error")
+        if status == st.SUCCEEDED and simulator_terminal and simulator_terminal.get("status") != st.SUCCEEDED:
+            status = simulator_terminal.get("status", st.FAILED_SIMULATOR_ERROR)
         if group_size == 1:
             if slurm.get("max_rss_gb") is not None:
                 fields["max_rss_gb"] = slurm["max_rss_gb"]
                 fields["max_rss_source"] = "slurm"
         return str(status), fields
     if simulator_terminal:
-        return str(simulator_terminal.get("status", "failed_simulator_error")), fields
+        return str(simulator_terminal.get("status", st.FAILED_SIMULATOR_ERROR)), fields
     slurm = sacct_attempt_info(attempt.get("slurm_job_id"), attempt.get("slurm_array_task_id"))
     status = classify_slurm_state(slurm.get("slurm_state")) or _classify_from_slurm_stderr(config, attempt)
     if status:
         return status, {"exit_reason": slurm.get("slurm_state") or status, **fields, **_known_slurm_fields(slurm, include_max_rss=(group_size == 1))}
-    return "failed_unknown", {"exit_reason": "missing_terminal_event", **fields}
+    return st.FAILED_UNKNOWN, {"exit_reason": "missing_terminal_event", **fields}
 
 
 def _classify_from_slurm_stderr(config: dict[str, Any], attempt: dict[str, Any]) -> str | None:
@@ -118,11 +119,11 @@ def _classify_from_slurm_stderr(config: dict[str, Any], attempt: dict[str, Any])
         return None
     text = stderr_path.read_text(encoding="utf-8", errors="replace").upper()
     if "OOM" in text or "OUT_OF_MEMORY" in text:
-        return "failed_oom"
+        return st.FAILED_OOM
     if "TIMEOUT" in text or "TIME LIMIT" in text or "DUE TO TIME LIMIT" in text:
-        return "failed_timeout"
+        return st.FAILED_TIMEOUT
     if "NODE_FAIL" in text or "PREEMPT" in text or "BOOT_FAIL" in text:
-        return "failed_node"
+        return st.FAILED_NODE
     return None
 
 
@@ -184,12 +185,12 @@ def _write_resource_assessment(config: dict[str, Any], plan_id: str) -> None:
     predictions_path = plan_dir / "resource_predictions.tsv"
     if not predictions_path.exists():
         return
-    predictions = {row["run_id"]: row for row in read_tsv(predictions_path)}
+    predictions = {row["node_id"]: row for row in read_tsv(predictions_path)}
     with connect(registry_path(config)) as conn:
-        attempts = rows(conn, "SELECT * FROM attempts WHERE plan_id = ? ORDER BY run_id, attempt", (plan_id,))
+        attempts = rows(conn, "SELECT * FROM attempts WHERE plan_id = ? ORDER BY node_id, attempt", (plan_id,))
     assessment = []
     for attempt in attempts:
-        prediction = predictions.get(attempt["run_id"], {})
+        prediction = predictions.get(attempt["node_id"], {})
         predicted_time = _float_or_none(prediction.get("predicted_time_minutes"))
         predicted_ram = _float_or_none(prediction.get("predicted_ram_gb"))
         elapsed_seconds = _float_or_none(attempt.get("elapsed_seconds"))
@@ -197,7 +198,7 @@ def _write_resource_assessment(config: dict[str, Any], plan_id: str) -> None:
         observed_minutes = elapsed_seconds / 60.0 if elapsed_seconds is not None else None
         assessment.append(
             {
-                "run_id": attempt["run_id"],
+                "node_id": attempt["node_id"],
                 "attempt_id": attempt["attempt_id"],
                 "status": attempt["status"],
                 "resource_model_id": prediction.get("resource_model_id", ""),
@@ -217,7 +218,7 @@ def _write_resource_assessment(config: dict[str, Any], plan_id: str) -> None:
         plan_dir / "resource_assessment.tsv",
         assessment,
         [
-            "run_id",
+            "node_id",
             "attempt_id",
             "status",
             "resource_model_id",

@@ -40,7 +40,7 @@ def run_group(
     if not attempts:
         raise SystemExit(f"No submitted attempts found for {plan_id} {group_id}")
     for attempt in attempts:
-        append_jsonl(group_log, {"event": "group_run_started", "attempt_id": attempt["attempt_id"], "run_id": attempt["run_id"]})
+        append_jsonl(group_log, {"event": "group_run_started", "attempt_id": attempt["attempt_id"], "node_id": attempt["node_id"]})
         code = run_one(config["_project_config_path"], attempt["attempt_id"])
         append_jsonl(group_log, {"event": "group_run_finished", "attempt_id": attempt["attempt_id"], "exit_code": code})
         if code != 0:

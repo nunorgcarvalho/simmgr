@@ -42,7 +42,7 @@ export function RunsPage({ initialRunId, navigate }: { initialRunId?: string; na
       <div className="toolbar">
         <select value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="">All statuses</option>
-          {["any", "not_succeeded", "pending", "planned", "submitted", "running", "succeeded", "failed_oom", "failed_timeout", "failed_simulator_error", "failed_unknown"].map((s) => <option key={s}>{s}</option>)}
+          {["any", "not_succeeded", "pending", "waiting", "ready", "blocked", "submitted", "running", "succeeded", "failed_oom", "failed_timeout", "failed_simulator_error", "failed_unknown"].map((s) => <option key={s}>{s}</option>)}
         </select>
         <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search run IDs, params, manifests..." />
       </div>

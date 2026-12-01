@@ -149,7 +149,7 @@ Then ingest it:
 python -m simmgr.cli ingest-manifest --manifest latest
 ```
 
-Ingesting records unique parameter sets and logical runs in `registry/simmgr.sqlite`. If a later manifest overlaps an earlier one, SimMgr does not duplicate runs; it records the new manifest membership and updates `last_manifest_id`.
+Ingesting registers each run as a content-addressed node (kind `run`, no parents) in `registry/simmgr.sqlite` (registry schema 3, see `docs/registry_schema_3.md`) and writes its spec to `nodes/<node_id>/spec.json`. The manifest is stored as a sheet and each run as a study of that sheet. If a later manifest overlaps an earlier one, SimMgr does not duplicate nodes; it records the new membership. A run's id (`node_id`) is the first 16 hex digits of a hash of its parameters and replicate. Registries from before schema 3 are not migrated.
 
 ## 6. Query Runs
 
@@ -164,7 +164,7 @@ python -m simmgr.cli query --where 'replicate == 1'
 python -m simmgr.cli query --where 'params.N >= 2000'
 ```
 
-If `--status` is not supplied, `query` defaults to `--status any`, which disables status filtering. Whenever the effective status is `any` or `not_succeeded`, SimMgr prints a status-count summary before the rows so you can sanity-check what is included. The shorthand `--status not_succeeded` selects all non-completed runs. These are virtual statuses for command parsing; they are not stored as actual run statuses.
+If `--status` is not supplied, `query` defaults to `--status any`, which disables status filtering. Whenever the effective status is `any` or `not_succeeded`, SimMgr prints a status-count summary before the rows so you can sanity-check what is included. The shorthand `--status not_succeeded` selects all non-completed runs. These are selection groups for command parsing, defined with every other status in `simmgr/status.py`; they are not stored as statuses. `pending` selects runs that have no attempt yet (`waiting`, `ready` or `blocked`).
 
 The query language is intentionally small and safe. It supports comparisons on run columns and `params.<name>` values from `params_json`.
 
@@ -199,12 +199,12 @@ large:   N = 5000,  num_variants = 5000
 
 You do not need many replicates for the first pilot. One or two representative runs per resource regime is often more informative than many replicates of the smallest condition.
 
-If you prefer to choose pilots manually, put selected run IDs in `pilot_sets/pilot_001.tsv`:
+If you prefer to choose pilots manually, put selected node IDs in `pilot_sets/pilot_001.tsv`:
 
 ```text
-run_id
-22b62373dba2bc96_r1
-9e2e7a92b4c8feb1_r1
+node_id
+22b62373dba2bc96
+9e2e7a92b4c8feb1
 ```
 
 ## 8. Plan Pilot Jobs
@@ -256,18 +256,25 @@ After Slurm jobs finish:
 python -m simmgr.cli collect-status --plan plan_001
 ```
 
-`collect-status` reads attempt logs and, when available, Slurm accounting. It updates attempt statuses and summarized logical-run statuses in the registry.
+`collect-status` reads attempt logs and, when available, Slurm accounting. It updates attempt statuses and the derived node statuses in the registry.
 
-Common statuses include:
+The full vocabulary is documented in `simmgr/status.py`. Attempt statuses include:
 
 ```text
+submitted
+running
 succeeded
 failed_oom
 failed_timeout
 failed_node
 failed_simulator_error
+failed_validation
 failed_unknown
+not_started_due_to_group_failure
+submission_failed
 ```
+
+A node that has no attempt yet is `waiting`, `ready` or `blocked`, according to its parents.
 
 ## 11. Learn Resources
 
@@ -371,7 +378,7 @@ With all arguments enabled, the call is:
 ```bash
 python simulator.py \
   --params-json '<canonical params json>' \
-  --run-id '<run_id>' \
+  --run-id '<node_id>' \
   --param-set-id '<param_set_id>' \
   --replicate '<replicate>' \
   --attempt-id '<attempt_id>' \

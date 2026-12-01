@@ -21,6 +21,7 @@ def init_project(project_root: str | Path | None = None, global_config: str | Pa
     for key in [
         "manifests_dir",
         "registry_dir",
+        "nodes_dir",
         "plans_dir",
         "logs_dir",
         "outputs_dir",
@@ -36,7 +37,7 @@ def init_project(project_root: str | Path | None = None, global_config: str | Pa
     write_yaml(config_path, config)
     write_yaml(root / "simulation_spec.yaml", DEFAULT_SIMULATION_SPEC)
     save_state(root / paths["state_dir"] / "simmgr_state.json", DEFAULT_STATE)
-    write_tsv(root / paths["pilot_sets_dir"] / "pilot_001.tsv", [], ["run_id"])
+    write_tsv(root / paths["pilot_sets_dir"] / "pilot_001.tsv", [], ["node_id"])
     initialize(root / paths["registry_dir"] / "simmgr.sqlite")
     return root
 

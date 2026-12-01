@@ -1,13 +1,28 @@
+"""The registry: SQLite access, written only by the controller (schema 3, see registry_schema).
+
+Functions here take an open connection and never open transactions themselves except where
+noted; callers wrap related writes in :func:`transaction`.
+"""
+
 from __future__ import annotations
 
+import json
 import sqlite3
+from collections import deque
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any, Iterable, Iterator, Mapping, Sequence
 
 from . import __version__
-from .registry_schema import SCHEMA_SQL, SCHEMA_VERSION
+from . import status as st
+from .canonical import canonical_json
+from .identity import Node
+from .migrations import create_schema, ensure_current
 from .time_utils import utc_now
+
+
+class IdentityConflict(RuntimeError):
+    """A node id is already registered with different content or a different tool."""
 
 
 def connect(path: str | Path) -> sqlite3.Connection:
@@ -17,118 +32,18 @@ def connect(path: str | Path) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA busy_timeout = 30000")
-    _migrate_if_needed(conn)
+    ensure_current(conn)
     return conn
 
 
 def initialize(path: str | Path) -> None:
     with connect(path) as conn:
-        conn.executescript(SCHEMA_SQL)
-        conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+        if conn.execute("PRAGMA user_version").fetchone()[0] == 0:
+            create_schema(conn)
         now = utc_now()
-        defaults = {
-            "schema_version": str(SCHEMA_VERSION),
-            "created_at": now,
-            "updated_at": now,
-            "simmgr_version": __version__,
-        }
-        for key, value in defaults.items():
-            conn.execute(
-                "INSERT OR IGNORE INTO registry_metadata(key, value) VALUES (?, ?)",
-                (key, value),
-            )
+        for key, value in {"created_at": now, "updated_at": now, "simmgr_version": __version__}.items():
+            conn.execute("INSERT OR IGNORE INTO registry_metadata(key, value) VALUES (?, ?)", (key, value))
         conn.commit()
-
-
-def _migrate_if_needed(conn: sqlite3.Connection) -> None:
-    existing = conn.execute(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'attempts'"
-    ).fetchone()
-    if existing is None:
-        return
-    columns = {row["name"] for row in conn.execute("PRAGMA table_info(attempts)").fetchall()}
-    if "allocated_ram_mb" in columns or "max_rss_mb" in columns:
-        _rebuild_attempts_table_with_gb(conn, columns)
-        columns = {row["name"] for row in conn.execute("PRAGMA table_info(attempts)").fetchall()}
-    if "max_rss_source" not in columns:
-        conn.execute("ALTER TABLE attempts ADD COLUMN max_rss_source TEXT")
-    conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
-    conn.execute(
-        "INSERT INTO registry_metadata(key, value) VALUES ('schema_version', ?) "
-        "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-        (str(SCHEMA_VERSION),),
-    )
-    conn.commit()
-
-
-def _rebuild_attempts_table_with_gb(conn: sqlite3.Connection, columns: set[str]) -> None:
-    allocated_expr = "allocated_ram_gb"
-    if "allocated_ram_gb" not in columns and "allocated_ram_mb" in columns:
-        allocated_expr = "allocated_ram_mb / 1024.0"
-    max_rss_expr = "max_rss_gb"
-    if "max_rss_gb" not in columns and "max_rss_mb" in columns:
-        max_rss_expr = "max_rss_mb / 1024.0"
-    conn.execute("PRAGMA foreign_keys = OFF")
-    conn.executescript(
-        """
-        CREATE TABLE attempts_new (
-          attempt_id TEXT PRIMARY KEY,
-          run_id TEXT NOT NULL,
-          param_set_id TEXT NOT NULL,
-          replicate INTEGER NOT NULL,
-          attempt INTEGER NOT NULL,
-          status TEXT NOT NULL,
-          plan_id TEXT,
-          group_id TEXT,
-          array_id TEXT,
-          slurm_job_id TEXT,
-          slurm_array_task_id TEXT,
-          allocated_time_minutes INTEGER,
-          allocated_ram_gb REAL,
-          allocated_cpus INTEGER,
-          attempt_log_path TEXT,
-          created_at TEXT NOT NULL,
-          submitted_at TEXT,
-          started_at TEXT,
-          ended_at TEXT,
-          elapsed_seconds REAL,
-          max_rss_gb REAL,
-          max_rss_source TEXT,
-          exit_code INTEGER,
-          exit_reason TEXT,
-          updated_at TEXT NOT NULL,
-          UNIQUE(run_id, attempt),
-          FOREIGN KEY(run_id) REFERENCES runs(run_id),
-          FOREIGN KEY(param_set_id) REFERENCES param_sets(param_set_id)
-        );
-        """
-    )
-    conn.execute(
-        f"""
-        INSERT INTO attempts_new(
-          attempt_id, run_id, param_set_id, replicate, attempt, status, plan_id, group_id,
-          array_id, slurm_job_id, slurm_array_task_id, allocated_time_minutes,
-          allocated_ram_gb, allocated_cpus, attempt_log_path, created_at, submitted_at,
-          started_at, ended_at, elapsed_seconds, max_rss_gb, max_rss_source, exit_code, exit_reason, updated_at
-        )
-        SELECT attempt_id, run_id, param_set_id, replicate, attempt, status, plan_id, group_id,
-          array_id, slurm_job_id, slurm_array_task_id, allocated_time_minutes,
-          {allocated_expr}, allocated_cpus, attempt_log_path, created_at, submitted_at,
-          started_at, ended_at, elapsed_seconds, {max_rss_expr}, NULL, exit_code, exit_reason, updated_at
-        FROM attempts
-        """
-    )
-    conn.execute("DROP TABLE attempts")
-    conn.execute("ALTER TABLE attempts_new RENAME TO attempts")
-    conn.executescript(
-        """
-        CREATE INDEX IF NOT EXISTS idx_attempts_run_id ON attempts(run_id);
-        CREATE INDEX IF NOT EXISTS idx_attempts_status ON attempts(status);
-        CREATE INDEX IF NOT EXISTS idx_attempts_plan_id ON attempts(plan_id);
-        CREATE INDEX IF NOT EXISTS idx_attempts_slurm_job_id ON attempts(slurm_job_id);
-        """
-    )
-    conn.execute("PRAGMA foreign_keys = ON")
 
 
 @contextmanager
@@ -143,12 +58,12 @@ def transaction(conn: sqlite3.Connection) -> Iterator[sqlite3.Connection]:
         conn.commit()
 
 
-def rows(conn: sqlite3.Connection, sql: str, params: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
-    return [dict(row) for row in conn.execute(sql, params).fetchall()]
+def rows(conn: sqlite3.Connection, sql: str, params: Sequence[Any] = ()) -> list[dict[str, Any]]:
+    return [dict(r) for r in conn.execute(sql, tuple(params)).fetchall()]
 
 
-def row(conn: sqlite3.Connection, sql: str, params: tuple[Any, ...] = ()) -> dict[str, Any] | None:
-    value = conn.execute(sql, params).fetchone()
+def row(conn: sqlite3.Connection, sql: str, params: Sequence[Any] = ()) -> dict[str, Any] | None:
+    value = conn.execute(sql, tuple(params)).fetchone()
     return dict(value) if value is not None else None
 
 
@@ -165,22 +80,184 @@ def update_metadata(conn: sqlite3.Connection) -> None:
     )
 
 
-def refresh_run_summary(conn: sqlite3.Connection, run_id: str) -> None:
-    attempts = rows(
-        conn,
-        "SELECT * FROM attempts WHERE run_id = ? ORDER BY attempt",
-        (run_id,),
-    )
-    now = utc_now()
-    if not attempts:
+# --- nodes and edges ---------------------------------------------------------------
+
+
+def add_nodes(conn: sqlite3.Connection, tool: str, nodes: Iterable[Node], now: str | None = None) -> list[str]:
+    """Register nodes (parents before children) and return the ids that were new.
+
+    Idempotent: a node that is already registered with the same digest and tool is left as is.
+    The same id with another digest or another tool raises :class:`IdentityConflict`.
+    Every parent must be registered already or appear earlier in ``nodes``.
+    """
+    now = now or utc_now()
+    new: list[str] = []
+    for node in nodes:
+        existing = row(conn, "SELECT digest, tool FROM nodes WHERE id = ?", (node.id,))
+        if existing is not None:
+            if existing["digest"] != node.digest or existing["tool"] != tool:
+                raise IdentityConflict(
+                    f"node {node.id} is already registered with another digest or tool "
+                    f"(tool {existing['tool']!r} vs {tool!r}); schema strings must be namespaced by tool"
+                )
+            continue
+        for input_name, parent in node.inputs.items():
+            if row(conn, "SELECT 1 AS present FROM nodes WHERE id = ?", (parent,)) is None:
+                raise KeyError(f"node {node.id}: input {input_name!r} names unregistered parent {parent}")
         conn.execute(
-            "UPDATE runs SET status = 'pending', attempt_count = 0, best_attempt_id = NULL, updated_at = ? WHERE run_id = ?",
-            (now, run_id),
+            """
+            INSERT INTO nodes(id, digest, kind, tool, schema, behavior, status, first_seen_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (node.id, node.digest, node.kind, tool, node.schema, node.behavior, st.WAITING, now, now),
         )
-        return
-    successes = [a for a in attempts if a["status"] == "succeeded"]
-    best = successes[-1] if successes else attempts[-1]
+        for input_name, parent in sorted(node.inputs.items()):
+            conn.execute("INSERT INTO edges(child, input_name, parent) VALUES (?, ?, ?)", (node.id, input_name, parent))
+        new.append(node.id)
+    if new:
+        refresh_statuses(conn, new)
+    return new
+
+
+def get_node_row(conn: sqlite3.Connection, node_id: str) -> dict[str, Any] | None:
+    found = row(conn, "SELECT * FROM nodes WHERE id = ?", (node_id,))
+    if found is not None:
+        found["inputs"] = parents(conn, node_id)
+    return found
+
+
+def list_nodes(conn: sqlite3.Connection, kind: str | None = None, status: str | None = None) -> list[dict[str, Any]]:
+    clauses, params = [], []
+    if kind is not None:
+        clauses.append("kind = ?")
+        params.append(kind)
+    data = rows(conn, "SELECT * FROM nodes" + (" WHERE " + " AND ".join(clauses) if clauses else "") + " ORDER BY id", params)
+    if status is not None:
+        data = [r for r in data if st.matches(r["status"], status)]
+    return data
+
+
+def parents(conn: sqlite3.Connection, node_id: str) -> dict[str, str]:
+    return {r["input_name"]: r["parent"] for r in conn.execute("SELECT input_name, parent FROM edges WHERE child = ?", (node_id,))}
+
+
+def children(conn: sqlite3.Connection, node_id: str) -> list[str]:
+    return [r["child"] for r in conn.execute("SELECT DISTINCT child FROM edges WHERE parent = ? ORDER BY child", (node_id,))]
+
+
+def _closure(conn: sqlite3.Connection, start: Iterable[str], direction: str) -> list[str]:
+    column, other = ("child", "parent") if direction == "up" else ("parent", "child")
+    seen: dict[str, None] = {}
+    queue = deque(start)
+    while queue:
+        current = queue.popleft()
+        for r in conn.execute(f"SELECT DISTINCT {other} AS n FROM edges WHERE {column} = ? ORDER BY n", (current,)):
+            if r["n"] not in seen:
+                seen[r["n"]] = None
+                queue.append(r["n"])
+    return list(seen)
+
+
+def ancestors(conn: sqlite3.Connection, node_id: str) -> list[str]:
+    """Every node ``node_id`` depends on, transitively (not including itself)."""
+    return _closure(conn, [node_id], "up")
+
+
+def descendants(conn: sqlite3.Connection, node_id: str) -> list[str]:
+    """Every node that depends on ``node_id``, transitively (not including itself)."""
+    return _closure(conn, [node_id], "down")
+
+
+# --- status roll-up -----------------------------------------------------------------
+
+
+def refresh_node_summary(conn: sqlite3.Connection, node_id: str) -> bool:
+    """Recompute one node's attempt roll-up and derived status; True if the status changed."""
+    attempts = rows(conn, "SELECT * FROM attempts WHERE node_id = ? ORDER BY attempt", (node_id,))
+    parent_statuses = [
+        r["status"]
+        for r in conn.execute("SELECT n.status FROM edges e JOIN nodes n ON n.id = e.parent WHERE e.child = ?", (node_id,))
+    ]
+    status = st.derive_node_status([a["status"] for a in attempts], parent_statuses)
+    successes = [a for a in attempts if a["status"] == st.SUCCEEDED]
+    best = successes[-1] if successes else (attempts[-1] if attempts else None)
+    previous = row(conn, "SELECT status FROM nodes WHERE id = ?", (node_id,))
     conn.execute(
-        "UPDATE runs SET status = ?, attempt_count = ?, best_attempt_id = ?, updated_at = ? WHERE run_id = ?",
-        (best["status"], len(attempts), best["attempt_id"], now, run_id),
+        "UPDATE nodes SET status = ?, attempt_count = ?, best_attempt_id = ?, updated_at = ? WHERE id = ?",
+        (status, len(attempts), best["attempt_id"] if best else None, utc_now(), node_id),
     )
+    return previous is None or previous["status"] != status
+
+
+def refresh_statuses(conn: sqlite3.Connection, node_ids: Iterable[str]) -> None:
+    """Recompute the given nodes and, wherever a status changed, their children, to a fixed point.
+
+    This is how readiness and blocking propagate: the status of a node with no attempt depends
+    on its parents' statuses.
+    """
+    queue = deque(dict.fromkeys(node_ids))
+    while queue:
+        current = queue.popleft()
+        if refresh_node_summary(conn, current):
+            queue.extend(children(conn, current))
+
+
+# --- sheets, studies and their nodes ---------------------------------------------------
+
+
+def add_sheet(
+    conn: sqlite3.Connection,
+    sheet_id: str,
+    tool: str,
+    sheet: Mapping[str, Any],
+    name: str | None = None,
+    source_path: str | None = None,
+    now: str | None = None,
+) -> bool:
+    """Register a sheet as written (stored as canonical JSON). Returns True if it was new."""
+    cur = conn.execute(
+        "INSERT OR IGNORE INTO sheets(sheet_id, tool, name, source_path, sheet_json, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+        (sheet_id, tool, name, source_path, canonical_json(dict(sheet)), now or utc_now()),
+    )
+    return cur.rowcount == 1
+
+
+def add_study(
+    conn: sqlite3.Connection,
+    study_id: str,
+    sheet_id: str,
+    collection_path: str,
+    axis_values: Mapping[str, Any],
+    replicates: Mapping[str, Any],
+    spec_digest: str,
+    study_nodes: Mapping[str, str],
+    now: str | None = None,
+) -> bool:
+    """Register one expanded study and the nodes (by role name) it uses. Returns True if it was new."""
+    cur = conn.execute(
+        """
+        INSERT OR IGNORE INTO studies(study_id, sheet_id, collection_path, axis_values_json, replicates_json, spec_digest, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        """,
+        (study_id, sheet_id, collection_path, canonical_json(dict(axis_values)), canonical_json(dict(replicates)), spec_digest, now or utc_now()),
+    )
+    for local_name, node_id in study_nodes.items():
+        conn.execute(
+            "INSERT OR IGNORE INTO study_nodes(study_id, local_name, node_id) VALUES (?, ?, ?)",
+            (study_id, local_name, node_id),
+        )
+    return cur.rowcount == 1
+
+
+def study_node_ids(conn: sqlite3.Connection, study_id: str) -> dict[str, str]:
+    return {r["local_name"]: r["node_id"] for r in conn.execute("SELECT local_name, node_id FROM study_nodes WHERE study_id = ?", (study_id,))}
+
+
+def get_study(conn: sqlite3.Connection, study_id: str) -> dict[str, Any] | None:
+    found = row(conn, "SELECT * FROM studies WHERE study_id = ?", (study_id,))
+    if found is None:
+        return None
+    found["axis_values"] = json.loads(found.pop("axis_values_json"))
+    found["replicates"] = json.loads(found.pop("replicates_json"))
+    found["nodes"] = study_node_ids(conn, study_id)
+    return found

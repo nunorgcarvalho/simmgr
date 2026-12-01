@@ -9,7 +9,7 @@ description = "SQLite-backed Slurm simulation management toolkit"
 readme = "README.md"
 requires-python = ">=3.10"
 authors = [{name = "Nuno", email = "noreply@example.com"}]
-dependencies = []
+dependencies = ["numpy", "scipy", "PyYAML"]
 
 [project.optional-dependencies]
 dashboard = ["fastapi>=0.110", "uvicorn>=0.29", "pydantic>=2"]

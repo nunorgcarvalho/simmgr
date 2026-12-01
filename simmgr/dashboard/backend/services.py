@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from ... import status as st
 from ...dashboard_data import attempt_rows, run_rows
 from .models import AttemptFilters, RunFilters, TableResponse
 
@@ -10,15 +11,7 @@ from .models import AttemptFilters, RunFilters, TableResponse
 def filtered_runs(config: dict[str, Any], filters: RunFilters) -> TableResponse:
     data = run_rows(config)
     if filters.status:
-        wanted = set(filters.status)
-        if "any" not in wanted:
-            include_not_succeeded = "not_succeeded" in wanted
-            explicit = wanted - {"not_succeeded"}
-            data = [
-                row
-                for row in data
-                if row.get("status") in explicit or (include_not_succeeded and row.get("status") != "succeeded")
-            ]
+        data = [row for row in data if any(st.matches(str(row.get("status")), wanted) for wanted in filters.status)]
     if filters.manifest_id:
         data = [row for row in data if row.get("first_manifest_id") == filters.manifest_id or row.get("last_manifest_id") == filters.manifest_id]
     if filters.replicate_min is not None:
@@ -35,15 +28,7 @@ def filtered_runs(config: dict[str, Any], filters: RunFilters) -> TableResponse:
 def filtered_attempts(config: dict[str, Any], filters: AttemptFilters) -> TableResponse:
     data = attempt_rows(config)
     if filters.status:
-        wanted = set(filters.status)
-        if "any" not in wanted:
-            include_not_succeeded = "not_succeeded" in wanted
-            explicit = wanted - {"not_succeeded"}
-            data = [
-                row
-                for row in data
-                if row.get("status") in explicit or (include_not_succeeded and row.get("status") != "succeeded")
-            ]
+        data = [row for row in data if any(st.matches(str(row.get("status")), wanted) for wanted in filters.status)]
     if filters.plan_id:
         data = [row for row in data if row.get("plan_id") == filters.plan_id]
     if filters.failed_only:

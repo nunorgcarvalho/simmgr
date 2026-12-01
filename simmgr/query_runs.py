@@ -8,7 +8,9 @@ from typing import Any
 
 from .canonical import parse_params_json
 from .config import load_project_config, registry_path
-from .registry import connect, rows
+from . import status as st
+from .flat import flat_run_rows
+from .registry import connect
 from .tsv import write_tsv
 
 OPS = {
@@ -21,20 +23,6 @@ OPS = {
 }
 
 QUERY_RE = re.compile(r"^\s*([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)?)\s*(==|!=|>=|<=|>|<)\s*(.+?)\s*$")
-NON_COMPLETED_STATUSES = {
-    "pending",
-    "planned",
-    "submitted",
-    "running",
-    "failed_oom",
-    "failed_timeout",
-    "failed_node",
-    "failed_simulator_error",
-    "failed_validation",
-    "failed_unknown",
-    "not_started_due_to_group_failure",
-    "submission_failed",
-}
 
 
 def query_runs(
@@ -46,35 +34,23 @@ def query_runs(
 ) -> list[dict[str, Any]]:
     config = load_project_config(project_config, global_config)
     with connect(registry_path(config)) as conn:
-        data = rows(
-            conn,
-            """
-            SELECT r.run_id, r.param_set_id, r.replicate, r.status, r.attempt_count,
-                   r.best_attempt_id, r.first_manifest_id, r.last_manifest_id, p.params_json
-            FROM runs r JOIN param_sets p USING(param_set_id)
-            ORDER BY r.run_id
-            """,
-        )
+        data = flat_run_rows(conn, config)
     status = effective_status(status)
     if status:
         data = [r for r in data if status_matches(r["status"], status)]
     if where:
         data = [r for r in data if _matches(r, where)]
     if output:
-        write_tsv(output, data, list(data[0].keys()) if data else ["run_id"])
+        write_tsv(output, data, list(data[0].keys()) if data else ["node_id"])
     return data
 
 
 def effective_status(status: str | None) -> str:
-    return status or "any"
+    return status or st.ANY
 
 
 def status_matches(actual: str, requested: str) -> bool:
-    if requested == "any":
-        return True
-    if requested == "not_succeeded":
-        return actual in NON_COMPLETED_STATUSES and actual != "succeeded"
-    return actual == requested
+    return st.matches(actual, requested)
 
 
 def status_summary_text(data: list[dict[str, Any]], label: str = "selected runs") -> str:
@@ -85,7 +61,7 @@ def status_summary_text(data: list[dict[str, Any]], label: str = "selected runs"
 
 
 def should_print_status_summary(status: str | None) -> bool:
-    return effective_status(status) in {"any", "not_succeeded"}
+    return effective_status(status) in {st.ANY, st.NOT_SUCCEEDED}
 
 
 def _matches(row: dict[str, Any], expr: str) -> bool:
@@ -95,7 +71,7 @@ def _matches(row: dict[str, Any], expr: str) -> bool:
     key, op, raw_value = match.groups()
     actual = _lookup(row, key)
     expected = _coerce(raw_value, actual)
-    if key == "status" and op in {"==", "!="} and expected in {"any", "not_succeeded"}:
+    if key == "status" and op in {"==", "!="} and expected in st.GROUPS:
         matched = status_matches(str(actual), str(expected))
         return matched if op == "==" else not matched
     return bool(OPS[op](actual, expected))

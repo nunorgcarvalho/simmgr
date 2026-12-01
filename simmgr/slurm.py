@@ -4,6 +4,8 @@ import re
 import subprocess
 from typing import Any
 
+from . import status as st
+
 
 def sacct_attempt_info(slurm_job_id: str | None, array_task_id: str | None = None) -> dict[str, Any]:
     if not slurm_job_id:
@@ -61,15 +63,15 @@ def classify_slurm_state(state: str | None) -> str | None:
         return None
     upper = state.upper()
     if "OUT_OF_MEMORY" in upper or "OOM" in upper:
-        return "failed_oom"
+        return st.FAILED_OOM
     if "TIMEOUT" in upper:
-        return "failed_timeout"
+        return st.FAILED_TIMEOUT
     if any(token in upper for token in ["NODE_FAIL", "PREEMPTED", "BOOT_FAIL"]):
-        return "failed_node"
+        return st.FAILED_NODE
     if "COMPLETED" in upper:
         return None
     if "FAILED" in upper or "CANCELLED" in upper:
-        return "failed_unknown"
+        return st.FAILED_UNKNOWN
     return None
 
 

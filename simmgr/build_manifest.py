@@ -8,7 +8,7 @@ from typing import Any
 from . import __version__
 from .canonical import canonical_json
 from .config import configured_path, load_project_config, project_path, state_path
-from .ids import param_set_id as make_param_set_id, run_id as make_run_id
+from .flat import flat_node, param_set_id as make_param_set_id
 from .mini_yaml import load_yaml
 from .state import next_number
 from .time_utils import utc_now
@@ -18,7 +18,7 @@ MANIFEST_COLUMNS = [
     "manifest_id",
     "simulation_set_name",
     "param_set_id",
-    "run_id",
+    "node_id",
     "replicate",
     "params_json",
     "created_at",
@@ -51,18 +51,18 @@ def build_manifest(project_config: str | Path | None = None, global_config: str 
             params: dict[str, Any] = dict(defaults)
             params.update(dict(zip(keys, combo)))
             params_json = canonical_json(params)
-            param_set_id = make_param_set_id(params_json)
+            param_set_id = make_param_set_id(params)
             for replicate in range(1, replicates + 1):
-                run_id = make_run_id(param_set_id, replicate)
-                if run_id in seen_runs:
+                node_id = flat_node(params, replicate).id
+                if node_id in seen_runs:
                     continue
-                seen_runs.add(run_id)
+                seen_runs.add(node_id)
                 rows.append(
                     {
                         "manifest_id": manifest_id,
                         "simulation_set_name": name,
                         "param_set_id": param_set_id,
-                        "run_id": run_id,
+                        "node_id": node_id,
                         "replicate": replicate,
                         "params_json": params_json,
                         "created_at": created_at,

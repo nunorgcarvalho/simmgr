@@ -7,7 +7,7 @@ from .registry import connect, rows
 from .time_utils import safe_timestamp
 from .tsv import write_tsv
 
-DEFAULT_TABLES = ["param_sets", "runs", "attempts", "manifest_files", "manifest_runs", "plans", "registry_metadata"]
+DEFAULT_TABLES = ["nodes", "edges", "sheets", "studies", "study_nodes", "attempts", "plans", "registry_metadata"]
 
 
 def export_registry(

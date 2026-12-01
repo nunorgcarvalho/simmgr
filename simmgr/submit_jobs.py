@@ -7,7 +7,8 @@ from typing import Any
 
 from .config import configured_path, load_project_config, registry_path
 from .ids import attempt_id as make_attempt_id
-from .registry import connect, row, transaction, update_metadata
+from . import status as st
+from .registry import connect, refresh_statuses, row, transaction, update_metadata
 from .runner import simmgr_shell_command
 from .time_utils import utc_now
 from .tsv import read_tsv, write_tsv
@@ -19,7 +20,7 @@ SUBMISSION_COLUMNS = [
     "slurm_job_id",
     "array_task_index",
     "group_id",
-    "run_id",
+    "node_id",
     "attempt_id",
     "status",
 ]
@@ -119,27 +120,26 @@ def _create_attempts(
         for array_row in array_rows:
             group_id = array_row["group_id"]
             for group_row in sorted(group_by_id[group_id], key=lambda r: int(r["group_order"])):
-                run = row(conn, "SELECT * FROM runs WHERE run_id = ?", (group_row["run_id"],))
-                if run is None:
-                    raise ValueError(f"Run not found in registry: {group_row['run_id']}")
-                latest = row(conn, "SELECT MAX(attempt) AS latest FROM attempts WHERE run_id = ?", (run["run_id"],))
+                node = row(conn, "SELECT id FROM nodes WHERE id = ?", (group_row["node_id"],))
+                if node is None:
+                    raise ValueError(f"Node not found in registry: {group_row['node_id']}")
+                latest = row(conn, "SELECT MAX(attempt) AS latest FROM attempts WHERE node_id = ?", (node["id"],))
                 attempt_number = int(latest["latest"] or 0) + 1
-                attempt_id = make_attempt_id(run["run_id"], attempt_number)
+                attempt_id = make_attempt_id(node["id"], attempt_number)
                 log_path = configured_path(config, "logs_dir") / "attempts" / f"{attempt_id}.jsonl"
                 conn.execute(
                     """
                     INSERT INTO attempts(
-                      attempt_id, run_id, param_set_id, replicate, attempt, status, plan_id, group_id,
+                      attempt_id, node_id, attempt, status, plan_id, group_id,
                       array_id, slurm_job_id, slurm_array_task_id, allocated_time_minutes,
                       allocated_ram_gb, allocated_cpus, attempt_log_path, created_at, submitted_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, 'submitted', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         attempt_id,
-                        run["run_id"],
-                        run["param_set_id"],
-                        run["replicate"],
+                        node["id"],
                         attempt_number,
+                        st.SUBMITTED,
                         plan_id,
                         group_id,
                         array_id,
@@ -154,10 +154,7 @@ def _create_attempts(
                         now,
                     ),
                 )
-                conn.execute(
-                    "UPDATE runs SET status = 'submitted', attempt_count = attempt_count + 1, best_attempt_id = ?, updated_at = ? WHERE run_id = ?",
-                    (attempt_id, now, run["run_id"]),
-                )
+                refresh_statuses(conn, [node["id"]])
                 out.append(
                     {
                         "plan_id": plan_id,
@@ -165,12 +162,12 @@ def _create_attempts(
                         "slurm_job_id": slurm_job_id,
                         "array_task_index": array_row["array_task_index"],
                         "group_id": group_id,
-                        "run_id": run["run_id"],
+                        "node_id": node["id"],
                         "attempt_id": attempt_id,
-                        "status": "submitted",
+                        "status": st.SUBMITTED,
                     }
                 )
-        conn.execute("UPDATE plans SET submitted_at = ?, status = 'submitted' WHERE plan_id = ?", (now, plan_id))
+        conn.execute("UPDATE plans SET submitted_at = ?, status = ? WHERE plan_id = ?", (now, st.SUBMITTED, plan_id))
         update_metadata(conn)
     return out
 

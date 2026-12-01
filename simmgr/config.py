@@ -42,6 +42,7 @@ DEFAULT_GLOBAL_CONFIG: dict[str, Any] = {
     "path_defaults": {
         "manifests_dir": "manifests",
         "registry_dir": "registry",
+        "nodes_dir": "nodes",
         "plans_dir": "plans",
         "logs_dir": "logs",
         "outputs_dir": "outputs",

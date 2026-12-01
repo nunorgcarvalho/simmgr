@@ -7,8 +7,10 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, Callable
 
+from . import status as st
 from .canonical import parse_params_json
 from .config import configured_path, load_project_config, registry_path
+from .flat import flat_run_rows
 from .logging_utils import append_jsonl, read_jsonl
 from .registry import connect, rows
 from .time_utils import utc_now
@@ -39,7 +41,7 @@ def registry_table(config: dict[str, Any], table: str, order_by: str | None = No
 
 
 def overview(config: dict[str, Any]) -> dict[str, Any]:
-    runs = registry_table(config, "runs")
+    runs = run_rows(config, include_params=False)
     attempts = registry_table(config, "attempts")
     manifests = manifest_rows(config)
     plans = plan_rows(config)
@@ -58,13 +60,13 @@ def overview(config: dict[str, Any]) -> dict[str, Any]:
         "latest_resource_model_id": models[-1]["resource_model_id"] if models else "",
         "total_runs": len(runs),
         "total_attempts": len(attempts),
-        "pending_runs": run_counts.get("pending", 0),
-        "active_runs": sum(run_counts.get(status, 0) for status in ["planned", "submitted", "running"]),
-        "succeeded_runs": run_counts.get("succeeded", 0),
-        "failed_oom_runs": run_counts.get("failed_oom", 0),
-        "failed_timeout_runs": run_counts.get("failed_timeout", 0),
-        "failed_simulator_error_runs": run_counts.get("failed_simulator_error", 0),
-        "failed_unknown_runs": run_counts.get("failed_unknown", 0),
+        "pending_runs": sum(run_counts.get(status, 0) for status in st.UNATTEMPTED),
+        "active_runs": sum(run_counts.get(status, 0) for status in st.ACTIVE),
+        "succeeded_runs": run_counts.get(st.SUCCEEDED, 0),
+        "failed_oom_runs": run_counts.get(st.FAILED_OOM, 0),
+        "failed_timeout_runs": run_counts.get(st.FAILED_TIMEOUT, 0),
+        "failed_simulator_error_runs": run_counts.get(st.FAILED_SIMULATOR_ERROR, 0),
+        "failed_unknown_runs": run_counts.get(st.FAILED_UNKNOWN, 0),
         "registry_updated_at": metadata.get("updated_at", ""),
         "run_status_counts": dict(sorted(run_counts.items())),
         "attempt_status_counts": dict(sorted(attempt_counts.items())),
@@ -72,28 +74,43 @@ def overview(config: dict[str, Any]) -> dict[str, Any]:
 
 
 def run_rows(config: dict[str, Any], include_params: bool = True) -> list[dict[str, Any]]:
+    """Flat runs (nodes of kind ``run``). ``run_id`` is a copy of ``node_id`` kept for the deferred front end."""
     with connect(registry_path(config)) as conn:
-        data = rows(
-            conn,
-            """
-            SELECT r.run_id, r.param_set_id, r.replicate, r.status, r.attempt_count,
-                   r.best_attempt_id, r.first_manifest_id, r.last_manifest_id,
-                   r.first_seen_at, r.updated_at, p.params_json
-            FROM runs r JOIN param_sets p USING(param_set_id)
-            ORDER BY r.run_id
-            """,
-        )
+        data = flat_run_rows(conn, config)
+    for item in data:
+        item["run_id"] = item["node_id"]
     if not include_params:
         return data
     return [_with_param_columns(row) for row in data]
 
 
 def attempt_rows(config: dict[str, Any]) -> list[dict[str, Any]]:
-    return registry_table(config, "attempts", "created_at")
+    data = registry_table(config, "attempts", "created_at")
+    for item in data:
+        item["run_id"] = item["node_id"]  # alias for the deferred front end
+    return data
 
 
 def manifest_rows(config: dict[str, Any]) -> list[dict[str, Any]]:
-    data = registry_table(config, "manifest_files", "manifest_id")
+    """Manifests are flat-tool sheets; manifest files that were built but not ingested are listed too."""
+    with connect(registry_path(config)) as conn:
+        sheets = rows(conn, "SELECT * FROM sheets ORDER BY sheet_id")
+    data = []
+    for sheet in sheets:
+        body = json.loads(sheet["sheet_json"])
+        data.append(
+            {
+                "manifest_id": sheet["sheet_id"],
+                "manifest_path": sheet.get("source_path") or "",
+                "created_at": body.get("created_at", ""),
+                "ingested_at": sheet["created_at"],
+                "spec_path": body.get("spec_path", ""),
+                "spec_hash": body.get("spec_hash", ""),
+                "simmgr_version": body.get("simmgr_version", ""),
+                "row_count": body.get("row_count", ""),
+                "notes": body.get("notes", ""),
+            }
+        )
     registered = {row["manifest_id"] for row in data}
     for path in sorted(configured_path(config, "manifests_dir").glob("manifest_*.tsv")):
         manifest_id = path.stem
@@ -113,8 +130,6 @@ def manifest_rows(config: dict[str, Any]) -> list[dict[str, Any]]:
                 "spec_hash": rows_[0].get("spec_hash", "") if rows_ else "",
                 "simmgr_version": rows_[0].get("simmgr_version", "") if rows_ else "",
                 "row_count": len(rows_),
-                "new_param_set_count": "",
-                "new_run_count": "",
                 "notes": "not ingested",
             }
         )
@@ -254,7 +269,7 @@ def list_log_files(config: dict[str, Any], query: str = "") -> list[dict[str, An
                 attempt = attempts_by_id.get(path.stem, {})
                 row.update({key: value for key, value in attempt.items() if key in {
                     "attempt_id",
-                    "run_id",
+                    "node_id",
                     "plan_id",
                     "group_id",
                     "array_id",

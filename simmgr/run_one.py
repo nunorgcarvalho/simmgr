@@ -7,7 +7,10 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__
-from .canonical import parse_params_json
+from . import status as st
+from .canonical import canonical_json
+from .flat import param_set_id
+from .nodestore import read_spec
 from .config import DEFAULT_GLOBAL_CONFIG, configured_path, load_project_config, registry_path
 from .ids import deterministic_seed
 from .logging_utils import append_jsonl
@@ -24,17 +27,17 @@ def run_one(
         attempt = row(conn, "SELECT * FROM attempts WHERE attempt_id = ?", (attempt_id,))
         if attempt is None:
             raise SystemExit(f"Attempt not found: {attempt_id}")
-        run = row(
-            conn,
-            "SELECT r.*, p.params_json FROM runs r JOIN param_sets p USING(param_set_id) WHERE r.run_id = ?",
-            (attempt["run_id"],),
-        )
-    if run is None:
-        raise SystemExit(f"Run not found for attempt: {attempt_id}")
-    params = parse_params_json(run["params_json"])
-    seed = deterministic_seed(int(config.get("randomness", {}).get("project_seed", 123456)), run["run_id"])
+    spec = read_spec(configured_path(config, "nodes_dir"), attempt["node_id"])
+    run = {
+        "node_id": attempt["node_id"],
+        "param_set_id": param_set_id(spec["params"]),
+        "replicate": spec["replicate"],
+        "params_json": canonical_json(spec["params"]),
+    }
+    params = spec["params"]
+    seed = deterministic_seed(int(config.get("randomness", {}).get("project_seed", 123456)), run["node_id"])
     log_path = Path(attempt["attempt_log_path"])
-    output_dir = configured_path(config, "outputs_dir") / run["run_id"] / attempt_id
+    output_dir = configured_path(config, "outputs_dir") / run["node_id"] / attempt_id
     output_dir.mkdir(parents=True, exist_ok=True)
     append_jsonl(
         log_path,
@@ -42,7 +45,7 @@ def run_one(
             "event": "attempt_metadata",
             "attempt_id": attempt_id,
             "attempt": attempt["attempt"],
-            "run_id": run["run_id"],
+            "node_id": run["node_id"],
             "param_set_id": run["param_set_id"],
             "replicate": run["replicate"],
             "params": params,
@@ -57,7 +60,7 @@ def run_one(
     start = time.time()
     result = subprocess.run(command, check=False)
     elapsed = time.time() - start
-    status = "succeeded" if result.returncode == 0 else "failed_simulator_error"
+    status = st.SUCCEEDED if result.returncode == 0 else st.FAILED_SIMULATOR_ERROR
     terminal_event = {
         "event": "attempt_finished",
         "attempt_id": attempt_id,
@@ -87,7 +90,7 @@ def _simulator_command(
     python = config["simulator"].get("python_executable", "python")
     values = {
         "params-json": run["params_json"],
-        "run-id": run["run_id"],
+        "run-id": run["node_id"],
         "param-set-id": run["param_set_id"],
         "replicate": run["replicate"],
         "attempt-id": attempt_id,

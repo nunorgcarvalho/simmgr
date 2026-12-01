@@ -81,9 +81,9 @@ def test_manifest_registry_plan_and_local_execution(tmp_path: Path, monkeypatch)
     assert "observed_max_rss_gb" in assessment[0]
 
     exports = export_registry(config_path)
-    assert (exports / "runs.tsv").exists()
+    assert (exports / "nodes.tsv").exists()
     with connect(project / "registry" / "simmgr.sqlite") as conn:
-        succeeded = conn.execute("SELECT COUNT(*) FROM runs WHERE status = 'succeeded'").fetchone()[0]
+        succeeded = conn.execute("SELECT COUNT(*) FROM nodes WHERE status = 'succeeded'").fetchone()[0]
     assert succeeded == len(read_tsv(plan_dir / "selected_runs.tsv"))
 
 
@@ -101,7 +101,7 @@ def test_init_uses_global_default_project_config_parent(tmp_path: Path) -> None:
 
 
 def test_simulator_argument_config_defaults_and_legacy_flags() -> None:
-    run = {"params_json": "{}", "run_id": "run_1", "param_set_id": "param_1", "replicate": 2}
+    run = {"params_json": "{}", "node_id": "node_1", "param_set_id": "param_1", "replicate": 2}
     attempt = {"attempt": 3}
     config = {"simulator": {"script": "simulator.py", "python_executable": "python"}}
     default_command = _simulator_command(config, run, attempt, "attempt_1", 123, Path("attempt.jsonl"), Path("out"))
@@ -136,10 +136,13 @@ def test_overlapping_manifest_ingest_records_membership(tmp_path: Path) -> None:
     first_summary = ingest_manifest(config_path, first)
     second = build_manifest(config_path)
     summary = ingest_manifest(config_path, second)
-    assert summary["new_param_set_count"] == 0
     assert summary["new_run_count"] == 0
     with sqlite3.connect(project / "registry" / "simmgr.sqlite") as conn:
-        memberships = conn.execute("SELECT COUNT(*) FROM manifest_runs").fetchone()[0]
+        memberships = conn.execute("SELECT COUNT(*) FROM study_nodes").fetchone()[0]
+        nodes = conn.execute("SELECT COUNT(*) FROM nodes").fetchone()[0]
+        sheets = conn.execute("SELECT COUNT(*) FROM sheets").fetchone()[0]
+    assert nodes == first_summary["new_run_count"]
+    assert sheets == 2
     assert memberships == 2 * first_summary["new_run_count"]
 
 
@@ -151,15 +154,15 @@ def test_query_defaults_to_any_and_supports_not_succeeded(tmp_path: Path) -> Non
     manifest_rows = read_tsv(manifest)
     ingest_manifest(config_path, manifest)
     with connect(project / "registry" / "simmgr.sqlite") as conn:
-        first_run = conn.execute("SELECT run_id FROM runs ORDER BY run_id LIMIT 1").fetchone()[0]
-        conn.execute("UPDATE runs SET status = 'succeeded' WHERE run_id = ?", (first_run,))
+        first_run = conn.execute("SELECT id FROM nodes ORDER BY id LIMIT 1").fetchone()[0]
+        conn.execute("UPDATE nodes SET status = 'succeeded' WHERE id = ?", (first_run,))
         conn.commit()
     default_rows = query_runs(config_path)
     not_succeeded_rows = query_runs(config_path, status="not_succeeded")
     any_rows = query_runs(config_path, status="any")
     where_not_succeeded_rows = query_runs(config_path, where='status == "not_succeeded"', status="any")
     assert len(default_rows) == len(manifest_rows)
-    assert {row["status"] for row in default_rows} == {"pending", "succeeded"}
+    assert {row["status"] for row in default_rows} == {"ready", "succeeded"}
     assert len(not_succeeded_rows) == len(manifest_rows) - 1
     assert "succeeded" not in {row["status"] for row in not_succeeded_rows}
     assert len(any_rows) == len(manifest_rows)
@@ -174,8 +177,8 @@ def test_plan_jobs_status_any_and_not_succeeded(tmp_path: Path, capsys) -> None:
     manifest_rows = read_tsv(manifest)
     ingest_manifest(config_path, manifest)
     with connect(project / "registry" / "simmgr.sqlite") as conn:
-        first_run = conn.execute("SELECT run_id FROM runs ORDER BY run_id LIMIT 1").fetchone()[0]
-        conn.execute("UPDATE runs SET status = 'succeeded' WHERE run_id = ?", (first_run,))
+        first_run = conn.execute("SELECT id FROM nodes ORDER BY id LIMIT 1").fetchone()[0]
+        conn.execute("UPDATE nodes SET status = 'succeeded' WHERE id = ?", (first_run,))
         conn.commit()
     any_plan = plan_jobs(config_path, generous_resources=True)
     not_succeeded_plan = plan_jobs(config_path, status="not_succeeded", generous_resources=True)
@@ -183,8 +186,8 @@ def test_plan_jobs_status_any_and_not_succeeded(tmp_path: Path, capsys) -> None:
     assert len(read_tsv(any_plan / "selected_runs.tsv")) == len(manifest_rows)
     assert len(read_tsv(not_succeeded_plan / "selected_runs.tsv")) == pending_count
     captured = capsys.readouterr()
-    assert f"Status summary for planned runs: pending={pending_count}, succeeded=1" in captured.out
-    assert f"Status summary for planned runs: pending={pending_count}" in captured.out
+    assert f"Status summary for planned runs: ready={pending_count}, succeeded=1" in captured.out
+    assert f"Status summary for planned runs: ready={pending_count}" in captured.out
     assert "selection_status: any" in (any_plan / "plan_summary.txt").read_text(encoding="utf-8")
 
 
@@ -199,14 +202,17 @@ def test_suggest_pilot_uses_lowest_unfinished_replicate_and_next_file(tmp_path: 
     )
     manifest = build_manifest(config_path)
     ingest_manifest(config_path, manifest)
+    replicate_of = {row["node_id"]: row["replicate"] for row in query_runs(config_path)}
     with connect(project / "registry" / "simmgr.sqlite") as conn:
-        conn.execute("UPDATE runs SET status = 'succeeded' WHERE replicate = 1")
+        for node_id, replicate in replicate_of.items():
+            if replicate == 1:
+                conn.execute("UPDATE nodes SET status = 'succeeded' WHERE id = ?", (node_id,))
         conn.commit()
     first = suggest_pilot(config_path, n_runs=3)
     first_rows = read_tsv(first)
     assert first.name == "pilot_001.tsv"
     assert len(first_rows) == 3
-    assert {row["run_id"].rsplit("_r", 1)[1] for row in first_rows} == {"2"}
+    assert {replicate_of[row["node_id"]] for row in first_rows} == {2}
     second = suggest_pilot(config_path, n_runs=2)
     assert second.name == "pilot_002.tsv"
     assert len(read_tsv(second)) == 2
@@ -257,7 +263,7 @@ def test_group_timeout_preserves_completed_runs_and_marks_unstarted(tmp_path: Pa
     )
     group_log = project / "logs" / "groups" / f"{plan_dir.name}_{first['group_id']}.jsonl"
     append_jsonl(group_log, {"event": "group_started", "plan_id": plan_dir.name, "group_id": first["group_id"]})
-    append_jsonl(group_log, {"event": "group_run_started", "attempt_id": first["attempt_id"], "run_id": first["run_id"]})
+    append_jsonl(group_log, {"event": "group_run_started", "attempt_id": first["attempt_id"], "node_id": first["node_id"]})
     append_jsonl(group_log, {"event": "group_run_finished", "attempt_id": first["attempt_id"], "exit_code": 0})
 
     import simmgr.collect_status as collect_module
@@ -375,3 +381,41 @@ def test_censored_memory_model_uses_bounds(tmp_path: Path, monkeypatch) -> None:
     assert model["memory_model"]["observation_counts"]["upper"] >= 1
     assert model["memory_model"]["observation_counts"]["lower"] >= 1
     assert model["memory_model"]["observation_counts"]["exact"] >= 1
+
+
+def test_ingest_registers_flat_runs_as_nodes_sheets_and_studies(tmp_path: Path) -> None:
+    project = tmp_path / "project"
+    init_project(project)
+    config_path = project / "project_config.yaml"
+    manifest = build_manifest(config_path)
+    rows_ = read_tsv(manifest)
+    ingest_manifest(config_path, manifest)
+    config = load_project_config(config_path)
+    with connect(project / "registry" / "simmgr.sqlite") as conn:
+        nodes = conn.execute("SELECT id, kind, tool, status FROM nodes").fetchall()
+        studies = conn.execute("SELECT collection_path, replicates_json FROM studies").fetchall()
+        assert {(n["kind"], n["tool"], n["status"]) for n in nodes} == {("run", "simmgr.flat", "ready")}
+        assert {n["id"] for n in nodes} == {r["node_id"] for r in rows_}
+        assert len(studies) == len(rows_)
+        assert conn.execute("SELECT COUNT(*) FROM edges").fetchone()[0] == 0
+    from simmgr.nodestore import read_node
+
+    node = read_node(project / "nodes", rows_[0]["node_id"])
+    assert node.spec["replicate"] == int(rows_[0]["replicate"])
+    assert config["paths"]["nodes_dir"] == "nodes"
+
+
+def test_ingest_refuses_a_manifest_row_that_does_not_match_its_identity(tmp_path: Path) -> None:
+    import pytest
+
+    from simmgr.tsv import write_tsv
+
+    project = tmp_path / "project"
+    init_project(project)
+    config_path = project / "project_config.yaml"
+    manifest = build_manifest(config_path)
+    rows_ = read_tsv(manifest)
+    rows_[0]["replicate"] = "99"
+    write_tsv(manifest, rows_, list(rows_[0].keys()))
+    with pytest.raises(SystemExit, match="does not match its content"):
+        ingest_manifest(config_path, manifest)

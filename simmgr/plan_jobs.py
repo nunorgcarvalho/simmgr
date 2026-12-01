@@ -15,9 +15,9 @@ from .time_utils import utc_now
 from .tsv import read_tsv, write_tsv
 
 
-SELECTED_COLUMNS = ["run_id", "param_set_id", "replicate", "params_json", "selection_reason"]
+SELECTED_COLUMNS = ["node_id", "param_set_id", "replicate", "params_json", "selection_reason"]
 PREDICTION_COLUMNS = [
-    "run_id",
+    "node_id",
     "param_set_id",
     "predicted_time_minutes",
     "predicted_ram_gb",
@@ -30,7 +30,7 @@ PREDICTION_COLUMNS = [
 ]
 GROUP_COLUMNS = [
     "group_id",
-    "run_id",
+    "node_id",
     "group_order",
     "allocated_time_minutes",
     "allocated_ram_gb",
@@ -72,7 +72,7 @@ def plan_jobs(
     plan_dir.mkdir(parents=False, exist_ok=False)
     selected_rows = [
         {
-            "run_id": r["run_id"],
+            "node_id": r["node_id"],
             "param_set_id": r["param_set_id"],
             "replicate": r["replicate"],
             "params_json": r["params_json"],
@@ -112,8 +112,8 @@ def _select_runs(config: dict[str, Any], where: str | None, status: str | None, 
         path = Path(pilot_set)
         if not path.is_absolute():
             path = configured_path(config, "pilot_sets_dir") / path
-        wanted = {r["run_id"] for r in read_tsv(path) if r.get("run_id")}
-        return [r for r in query_runs(config["_project_config_path"], where=where, status=status) if r["run_id"] in wanted]
+        wanted = {r["node_id"] for r in read_tsv(path) if r.get("node_id")}
+        return [r for r in query_runs(config["_project_config_path"], where=where, status=status) if r["node_id"] in wanted]
     return query_runs(config["_project_config_path"], where=where, status=status)
 
 
@@ -167,7 +167,7 @@ def _group_rows(config: dict[str, Any], group_number: int, preds: list[dict[str,
     return [
         {
             "group_id": group_id,
-            "run_id": pred["run_id"],
+            "node_id": pred["node_id"],
             "group_order": i,
             "allocated_time_minutes": group_time,
             "allocated_ram_gb": pred["allocated_ram_gb"],

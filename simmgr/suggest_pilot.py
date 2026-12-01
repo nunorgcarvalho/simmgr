@@ -7,10 +7,12 @@ from typing import Any
 
 import numpy as np
 
+from . import status as st
 from .canonical import parse_params_json
 from .config import configured_path, load_project_config, project_path, registry_path
 from .mini_yaml import load_yaml
-from .registry import connect, rows
+from .flat import flat_run_rows
+from .registry import connect
 from .resources import _feature_matrix, _standardize_matrix
 from .tsv import read_tsv, write_tsv
 
@@ -35,39 +37,32 @@ def suggest_pilot(
         raise SystemExit("No parameter sets have an unfinished replicate available")
     selected = _maximin_sample(candidates, feature_cfg, min(n_runs, len(candidates)), rng)
     out = _resolve_output_path(config, output)
-    write_tsv(out, [{"run_id": item["run_id"]} for item in selected], ["run_id"])
+    write_tsv(out, [{"node_id": item["node_id"]} for item in selected], ["node_id"])
     return out
 
 
 def _eligible_param_sets(config: dict[str, Any]) -> list[dict[str, Any]]:
     with connect(registry_path(config)) as conn:
-        data = rows(
-            conn,
-            """
-            SELECT r.run_id, r.param_set_id, r.replicate, r.status, p.params_json
-            FROM runs r JOIN param_sets p USING(param_set_id)
-            ORDER BY r.param_set_id, r.replicate
-            """,
-        )
+        data = sorted(flat_run_rows(conn, config), key=lambda r: (r["param_set_id"], r["replicate"]))
     by_param_set: dict[str, list[dict[str, Any]]] = {}
     for row in data:
         by_param_set.setdefault(row["param_set_id"], []).append(row)
     candidates = []
     for param_set_id, run_rows in by_param_set.items():
-        unfinished = [row for row in run_rows if row["status"] != "succeeded"]
+        unfinished = [row for row in run_rows if row["status"] != st.SUCCEEDED]
         if not unfinished:
             continue
         chosen = min(unfinished, key=lambda row: int(row["replicate"]))
         candidates.append(
             {
-                "run_id": chosen["run_id"],
+                "node_id": chosen["node_id"],
                 "param_set_id": param_set_id,
                 "replicate": int(chosen["replicate"]),
                 "params_json": chosen["params_json"],
                 "params": parse_params_json(chosen["params_json"]),
             }
         )
-    return sorted(candidates, key=lambda row: row["run_id"])
+    return sorted(candidates, key=lambda row: row["node_id"])
 
 
 def _maximin_sample(
@@ -80,7 +75,7 @@ def _maximin_sample(
         return candidates
     _feature_names, matrix = _feature_matrix([item["params"] for item in candidates], feature_cfg)
     if matrix.shape[1] == 0:
-        return sorted(rng.sample(candidates, n_runs), key=lambda row: row["run_id"])
+        return sorted(rng.sample(candidates, n_runs), key=lambda row: row["node_id"])
     scaled, _scaling = _standardize_matrix(matrix, [str(i) for i in range(matrix.shape[1])])
     selected_indices: list[int] = []
     remaining = set(range(len(candidates)))
@@ -132,7 +127,7 @@ def _resolve_output_path(config: dict[str, Any], output: str | Path | None) -> P
 def _pilot_file_is_empty(path: Path) -> bool:
     if not path.exists():
         return True
-    return all(not row.get("run_id") for row in read_tsv(path))
+    return all(not row.get("node_id") for row in read_tsv(path))
 
 
 def _pilot_number(path: Path) -> int:
