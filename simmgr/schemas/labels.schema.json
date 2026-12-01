@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "simmgr.labels/1",
+  "title": "One line of a simmgr labels file (JSON lines)",
+  "type": "object",
+  "required": ["schema", "match", "labels"],
+  "properties": {
+    "schema": {"const": "simmgr.labels/1"},
+    "match": {
+      "description": "What the row applies to: exactly one key.",
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "properties": {
+        "spec_digest": {"type": "string", "minLength": 1},
+        "study_id": {"type": "string", "minLength": 1},
+        "sheet": {"description": "a sheet name or a prefix of its id", "type": "string", "minLength": 1},
+        "set": {"description": "a collection path; everything nested in it matches too", "type": "string"},
+        "node": {"description": "a node id", "type": "string", "minLength": 1}
+      },
+      "additionalProperties": false
+    },
+    "labels": {
+      "description": "Label name to value. A list gives several values; null removes the label set by an earlier row.",
+      "type": "object",
+      "propertyNames": {"minLength": 1},
+      "additionalProperties": {
+        "oneOf": [
+          {"$ref": "#/$defs/scalar"},
+          {"type": "null"},
+          {"type": "array", "items": {"$ref": "#/$defs/scalar"}}
+        ]
+      }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "scalar": {"type": ["string", "number", "boolean"]}
+  }
+}

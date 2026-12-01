@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "simmgr.project_card/1",
+  "title": "A simmgr project card (YAML)",
+  "type": "object",
+  "required": ["schema"],
+  "properties": {
+    "schema": {"const": "simmgr.project_card/1"},
+    "title": {"type": "string"},
+    "description": {"type": "string"},
+    "tasks": {"description": "thesisMgr task ids shown as links", "type": "array", "items": {"type": "string"}},
+    "links": {"type": "array", "items": {"$ref": "#/$defs/link"}},
+    "hierarchies": {
+      "description": "Named orders of dimensions for the tree; they extend and may reorder the built-in presets.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "by"],
+        "properties": {
+          "name": {"type": "string", "minLength": 1},
+          "by": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/dimension"}},
+          "unit": {"description": "what one row of the tree counts; default nodes", "enum": ["nodes", "attempts"]}
+        },
+        "additionalProperties": false
+      }
+    },
+    "default_hierarchy": {"type": "string"},
+    "link_templates": {
+      "description": "Dimension to a URL template; {value} is replaced by the value shown in the tree.",
+      "type": "object",
+      "propertyNames": {"$ref": "#/$defs/dimension"},
+      "additionalProperties": {"type": "string"}
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "link": {
+      "type": "object",
+      "required": ["label", "href"],
+      "properties": {"label": {"type": "string"}, "href": {"type": "string"}},
+      "additionalProperties": false
+    },
+    "dimension": {
+      "type": "string",
+      "pattern": "^(sheet|set(\\.[0-9]+)?|study|axis\\..+|replicate\\..+|label\\..+|kind|tool|tool_version|status|status\\.exact|plan|wave|array|group|verdict)$"
+    }
+  }
+}

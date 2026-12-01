@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "simmgr.panel/1",
+  "title": "A tool's own summary of results, drawn by the dashboard (JSON)",
+  "type": "object",
+  "required": ["schema", "title"],
+  "properties": {
+    "schema": {"const": "simmgr.panel/1"},
+    "title": {"type": "string", "minLength": 1},
+    "updated_at": {"type": "string"},
+    "source": {"type": "string"},
+    "tiles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["label", "value"],
+        "properties": {
+          "label": {"type": "string"},
+          "value": {"type": ["number", "string"]},
+          "status": {"$ref": "#/$defs/status"},
+          "href": {"type": "string"}
+        },
+        "additionalProperties": false
+      }
+    },
+    "tables": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["columns", "rows"],
+        "properties": {
+          "title": {"type": "string"},
+          "columns": {"type": "array", "items": {"type": "string"}},
+          "rows": {"type": "array", "items": {"type": "array", "items": {"$ref": "#/$defs/cell"}}}
+        },
+        "additionalProperties": false
+      }
+    },
+    "links": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["label", "href"],
+        "properties": {"label": {"type": "string"}, "href": {"type": "string"}},
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "status": {
+      "description": "Selects a color only: one of the six status groups, or attention.",
+      "enum": ["done", "running", "queued", "pending", "blocked", "failed", "attention"]
+    },
+    "cell": {
+      "oneOf": [
+        {"type": ["number", "string", "null"]},
+        {
+          "type": "object",
+          "required": ["text"],
+          "properties": {
+            "text": {"type": ["string", "number"]},
+            "href": {"type": "string"},
+            "status": {"$ref": "#/$defs/status"}
+          },
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}

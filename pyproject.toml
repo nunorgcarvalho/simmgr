@@ -9,7 +9,7 @@ description = "SQLite-backed Slurm simulation management toolkit"
 readme = "README.md"
 requires-python = ">=3.10"
 authors = [{name = "Nuno", email = "noreply@example.com"}]
-dependencies = ["numpy", "scipy", "PyYAML"]
+dependencies = ["numpy", "scipy", "PyYAML", "jsonschema>=4"]
 
 [project.optional-dependencies]
 dashboard = ["fastapi>=0.110", "uvicorn>=0.29", "pydantic>=2"]
@@ -21,4 +21,5 @@ simmgr = "simmgr.cli:main"
 include = ["simmgr*"]
 
 [tool.setuptools.package-data]
+"simmgr" = ["schemas/*.json"]
 "simmgr.dashboard" = ["frontend/dist/**/*"]
