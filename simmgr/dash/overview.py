@@ -39,7 +39,7 @@ def _duration(seconds: float | None) -> str:
     minutes = int(seconds // 60)
     if minutes < 60:
         return f"{minutes} m"
-    return f"{minutes // 60} h {minutes % 60} m"
+    return f"{minutes // 60} h" + (f" {minutes % 60} m" if minutes % 60 else "")
 
 
 def _seconds_since(stamp: str | None) -> float | None:
@@ -114,11 +114,19 @@ def summary(project: "Project", view: "View", slurm: "SlurmWatch | None") -> dic
     if waiting_on:
         top = waiting_on[0]
         now_text += f" ({top['count']} wait on array {top['array_job']})"
+    # The count is of things that need a look, as on the list of projects (L0): rows of severity
+    # "info" (ended but not collected, say) are listed on the problems page and named after the
+    # count, but not counted.
     problems = problems_of(project, view, slurm)
     by_code: dict[str, int] = {}
+    info_by_code: dict[str, int] = {}
     for p in problems:
-        by_code[p["code"]] = by_code.get(p["code"], 0) + p["count"]
+        into = info_by_code if p["severity"] == "info" else by_code
+        into[p["code"]] = into.get(p["code"], 0) + p["count"]
     problems_text = " · ".join(f"{v} {_PROBLEM_WORDS.get(k, k)}" for k, v in by_code.items()) or "none"
+    if info_by_code:
+        problems_text += " (for information: " + " · ".join(
+            f"{v} {_PROBLEM_WORDS.get(k, k)}" for k, v in info_by_code.items()) + ")"
     stats = view.node_stats()
     used = sum(s["used_cpu_hours"] for s in stats.values())
     alloc = sum(s["allocated_cpu_hours"] for s in stats.values())
@@ -144,7 +152,8 @@ def summary(project: "Project", view: "View", slurm: "SlurmWatch | None") -> dic
         "live": sum(1 for n in facts.nodes if view.live(n)),
         "now": {"running": len(running), "queued": len(queued), "longest_running": longest, "waiting_on": waiting_on,
                 "text": now_text},
-        "problems": {"count": sum(by_code.values()), "by_code": by_code, "text": problems_text},
+        "problems": {"count": sum(by_code.values()), "by_code": by_code, "info": sum(info_by_code.values()),
+                     "info_by_code": info_by_code, "text": problems_text},
         "used": {"cpu_hours_used": round(used, 4), "cpu_hours_allocated": round(alloc, 4), "largest_peak_gb": peak,
                  "largest_peak_allocated_gb": peak_alloc, "text": used_text},
         "hierarchies": hier, "default_hierarchy": default,

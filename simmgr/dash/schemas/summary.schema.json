@@ -130,7 +130,8 @@
           "properties": {
             "count": {
               "type": "integer",
-              "minimum": 0
+              "minimum": 0,
+              "description": "problems that need a look: every row except those of severity info, as on L0"
             },
             "by_code": {
               "type": "object",
@@ -141,6 +142,18 @@
             },
             "text": {
               "type": "string"
+            },
+            "info": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "rows of severity info (listed, not counted)"
+            },
+            "info_by_code": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "minimum": 0
+              }
             }
           },
           "required": [
