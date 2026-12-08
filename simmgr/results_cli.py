@@ -33,6 +33,7 @@ def add_parsers(sub: "argparse._SubParsersAction") -> None:
     _project(p)
     p.add_argument("--sheet", help="restrict to one sheet (name or id prefix)")
     p.add_argument("--where", help="a selection expression (see `simmgr select --help`)")
+    p.add_argument("--neff-only", action="store_true", help="write only the rows that carry the standard N_eff record (row[\"neff\"], simmgr.neff/1)")
     p.add_argument("-o", "--output", default="-", help="JSONL file to write (default: standard output)")
 
     p = sub.add_parser("diff-sheet", help="what registering an edited sheet adds, keeps and orphans")
@@ -100,7 +101,7 @@ def _run(args: argparse.Namespace) -> int:
             return 0
         if args.command == "export-results":
             counts = export_results(conn, nodes_dir, None if args.output == "-" else args.output, args.where, args.sheet,
-                                     **selection_context(config, conn, args.where))
+                                     neff_only=args.neff_only, **selection_context(config, conn, args.where))
             print(json.dumps(counts, sort_keys=True), file=sys.stderr)
             return 0
         if args.command == "diff-sheet":
