@@ -17,6 +17,10 @@ complete, joined with each study that uses the node, one JSON line per (study, n
      "artifact": "/path/to/nodes/<id>/artifact",      # where sidecar files named by the record live
      "record": {...}}                                # the record as the tool wrote it, untouched
 
+A row whose record carries an N_eff block also has ``"neff"``: the standard N_eff record
+(``simmgr.neff/1``, :mod:`simmgr.neff`), re-keyed from the block with nothing computed. Rows
+without N_eff have no such key.
+
 A node shared by several studies yields one row per study, so a group-by on ``collection_path``
 and the axes never loses a replicate. Rows are sorted by collection path, study id, node id and
 the record's position, so the file is reproducible.
@@ -33,6 +37,7 @@ from .artifacts import check_artifact
 from . import status as st
 from .atomic_io import atomic_write_text
 from .canonical import loads_strict
+from .neff import attach_neff
 from .nodestore import artifact_dir, read_spec
 from .registry import parents, rows
 from .selection import select
@@ -101,7 +106,7 @@ def result_rows(
     for r in rows(conn, "SELECT study_id, local_name, node_id FROM study_nodes ORDER BY study_id, local_name"):
         local.setdefault(r["study_id"], {})[r["local_name"]] = r["node_id"]
     stats = {"nodes_selected": len({p[1] for p in selection.pairs}), "nodes_without_artifact": 0, "nodes_without_records": 0,
-             "error_rows": 0}
+             "error_rows": 0, "neff_rows": 0}
     cache: dict[str, list | None] = {}
     out = []
     counted: set[str] = set()
@@ -137,7 +142,9 @@ def result_rows(
             stats["error_rows"] += 1
             continue
         for record in records:
-            out.append({**base, "record": record})
+            row = {**base, "record": record}
+            stats["neff_rows"] += attach_neff(row)
+            out.append(row)
     return out, stats
 
 
@@ -147,13 +154,18 @@ def export_results(
     output: str | Path | None,
     expression: str | None = None,
     sheet: str | None = None,
+    neff_only: bool = False,
     **context: Any,
 ) -> dict[str, Any]:
     """Write the rows as JSONL to ``output`` (stdout when None); return counts.
 
+    ``neff_only`` keeps only the rows that carry the standard N_eff record (``row["neff"]``).
+
     ``context`` (``plans_dir``, ``labels``) is passed to :func:`simmgr.selection.select`.
     """
     out, stats = result_rows(conn, nodes_dir, expression, sheet, **context)
+    if neff_only:
+        out = [r for r in out if "neff" in r]
     text = "".join(json.dumps(r, sort_keys=True) + "\n" for r in out)
     if output is None:
         print(text, end="")
