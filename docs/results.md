@@ -73,7 +73,7 @@ An estimator quantity gives one row per component (`var[o]`, `var[p]`, ...); eac
 block, so group by `node_id` to count a run once.
 
 ## diff-sheet
-`simmgr diff-sheet --sheet EDITED.yaml [--profile P] [--against SHEET_ID] [--list]` expands the
+`simmgr diff-sheet --sheet EDITED.yaml [--scale P] [--against SHEET_ID] [--list]` expands the
 file (nothing is written) and compares with the latest sheet registered from the same file (or
 `--against`). Studies are compared by content (collection path, axes, replicates, spec digest).
 Nodes: `added` (new to the registry), `kept`, `shared` (used by other sheets only), `orphaned`

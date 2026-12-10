@@ -7,7 +7,7 @@ A sheet (integration design, section 6.3) is a plain mapping::
     project_seed: 1                      # optional; written at project_seed_path
     project_seed_path: population.seed.project
     base: {...}                          # a study, partial: only what the user cares about
-    profiles:                            # named overrides chosen at expansion time
+    scales:                            # named overrides chosen at expansion time
       toy:  {population.founders.n: 2000}
       full: {population.founders.n: 20000}
     override: {...}                      # optional, at any set: path -> value
@@ -61,7 +61,7 @@ from .tool import ToolHandle, resolve_tool
 
 SHEET_SCHEMA = "simmgr.sheet/1"
 SHEET_KEYS = frozenset(
-    {"schema", "tool", "name", "description", "project_seed", "project_seed_path", "base", "profiles", "profile"}
+    {"schema", "tool", "name", "description", "project_seed", "project_seed_path", "base", "scales", "scale"}
 )
 SET_KEYS = frozenset({"name", "description", "override", "axes", "replicates", "sets", "own"})
 AXIS_KINDS = ("product", "zip")
@@ -206,11 +206,11 @@ def parse_sheet(sheet: Mapping[str, Any]) -> SetNode:
         raise SheetError("the sheet must name its tool as 'module:object'")
     if not isinstance(sheet.get("base", {}), Mapping):
         raise SheetError("sheet.base must be a mapping (a partial study)")
-    profiles = sheet.get("profiles") or {}
-    if not isinstance(profiles, Mapping):
-        raise SheetError("sheet.profiles must be a mapping from profile name to overrides")
-    for name, body in profiles.items():
-        _check_assignments(f"profile {name!r}", body)
+    scales = sheet.get("scales") or {}
+    if not isinstance(scales, Mapping):
+        raise SheetError("sheet.scales must be a mapping from scale name to overrides")
+    for name, body in scales.items():
+        _check_assignments(f"scale {name!r}", body)
     if ("project_seed" in sheet) != bool(sheet.get("project_seed_path")) and "project_seed" in sheet:
         raise SheetError(
             "project_seed needs project_seed_path: simmgr does not know where a tool keeps its seed "
@@ -260,7 +260,7 @@ class Expansion:
     """A sheet expanded with a tool: every study, with its plan, and the distinct nodes they share."""
 
     sheet_id: str
-    profile: str | None
+    scale: str | None
     tool_name: str
     studies: tuple[ExpandedStudy, ...]
     nodes: tuple[Node, ...]
@@ -281,7 +281,7 @@ class Expansion:
         return {
             "sheet_id": self.sheet_id,
             "expansion_id": self.expansion_id,
-            "profile": self.profile,
+            "scale": self.scale,
             "studies": len(self.studies),
             "nodes": len(self.nodes),
             "node_uses": node_refs,
@@ -301,10 +301,10 @@ class _Case:
 
 
 class _Expander:
-    def __init__(self, sheet: Mapping[str, Any], tool: ToolHandle, profile: str | None):
+    def __init__(self, sheet: Mapping[str, Any], tool: ToolHandle, scale: str | None):
         self.sheet = sheet
         self.tool = tool
-        self.profile = profile
+        self.scale = scale
         self.sheet_id = sheet_id(sheet)
         self._complete_cache: dict[str, dict] = {}
         self.cases: list[_Case] = []
@@ -362,11 +362,11 @@ class _Expander:
         partial = copy.deepcopy(dict(self.sheet.get("base") or {}))
         if "project_seed" in self.sheet:
             self.assign(partial, [(self.sheet["project_seed_path"], self.sheet["project_seed"])], "project_seed", True)
-        if self.profile is not None:
-            profiles = self.sheet.get("profiles") or {}
-            if self.profile not in profiles:
-                raise SheetError(f"unknown profile {self.profile!r} (the sheet has {sorted(profiles)})")
-            self.assign(partial, list((profiles[self.profile] or {}).items()), f"profile {self.profile!r}", True)
+        if self.scale is not None:
+            scales = self.sheet.get("scales") or {}
+            if self.scale not in scales:
+                raise SheetError(f"unknown scale {self.scale!r} (the sheet has {sorted(scales)})")
+            self.assign(partial, list((scales[self.scale] or {}).items()), f"scale {self.scale!r}", True)
         return _Case(partial, "", {}, {}, {})
 
     def walk(self, node: SetNode, parent: _Case) -> None:
@@ -430,12 +430,12 @@ class _Expander:
             yield dict(zip(kinds, indices))
 
 
-def expand_sheet(sheet: Mapping[str, Any], tool: ToolHandle | None = None, profile: str | None = None) -> Expansion:
+def expand_sheet(sheet: Mapping[str, Any], tool: ToolHandle | None = None, scale: str | None = None) -> Expansion:
     """Expand ``sheet`` into studies (each planned by the tool) and the distinct nodes they share."""
     root = parse_sheet(sheet)
     handle = tool or resolve_tool(sheet["tool"])
-    profile = profile if profile is not None else sheet.get("profile")
-    expander = _Expander(sheet, handle, profile)
+    scale = scale if scale is not None else sheet.get("scale")
+    expander = _Expander(sheet, handle, scale)
     start = expander.start()
     expander.walk(root, start)
     if not expander.cases:
@@ -449,7 +449,7 @@ def expand_sheet(sheet: Mapping[str, Any], tool: ToolHandle | None = None, profi
         study_id = canonical_digest(
             {
                 "sheet": expander.sheet_id,
-                "profile": profile,
+                "scale": scale,
                 "collection_path": case.collection,
                 "axis_values": case.axes,
                 "replicates": case.replicates,
@@ -463,4 +463,4 @@ def expand_sheet(sheet: Mapping[str, Any], tool: ToolHandle | None = None, profi
         studies.append(ExpandedStudy(study_id, case.collection, case.axes, case.replicates, plan))
         for node in plan.nodes:
             nodes.setdefault(node.id, node)
-    return Expansion(expander.sheet_id, profile, handle.name, tuple(studies), tuple(nodes.values()), dropped)
+    return Expansion(expander.sheet_id, scale, handle.name, tuple(studies), tuple(nodes.values()), dropped)

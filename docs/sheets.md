@@ -1,6 +1,6 @@
 # Sheets
 
-A sheet says, compactly, which studies to run. `simmgr expand-sheet --sheet S.yaml [--profile P]
+A sheet says, compactly, which studies to run. `simmgr expand-sheet --sheet S.yaml [--scale P]
 [--dry-run] [--list]` expands it through the tool's `complete` and `plan` and registers the
 studies and the shared nodes. The semantics are documented in the docstring of `simmgr/sheet.py`;
 paths (`a.b[1].c[name=A]`) in `simmgr/paths.py`.
@@ -9,7 +9,7 @@ paths (`a.b[1].c[name=A]`) in `simmgr/paths.py`.
 schema: simmgr.sheet/1
 tool: package.module:tool
 base: {population: {n: 50}, cohorts: [{name: a}]}      # a partial study
-profiles: {toy: {population.n: 5}}                      # chosen with --profile
+scales: {toy: {population.n: 5}}                      # chosen with --scale
 sets:
   - name: n_axis
     axes: [{product: {population.n: [100, 200]}}]
@@ -29,5 +29,5 @@ are applied to the base as written and the result is completed once, so derived 
 starts with `[` or sits inside a `{...}` flow mapping.
 
 Ids: the sheet id is the first 16 hex digits of the digest of the sheet as written; a study id
-is the digest of the sheet id, profile, collection path, axis values, replicate indices and the
+is the digest of the sheet id, scale, collection path, axis values, replicate indices and the
 complete spec digest. Files: `sheets/<sheet_id>/{sheet.json, specs/, expansions/<id>.jsonl}`.

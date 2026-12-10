@@ -39,7 +39,7 @@ def add_parsers(sub: "argparse._SubParsersAction") -> None:
     p = sub.add_parser("diff-sheet", help="what registering an edited sheet adds, keeps and orphans")
     _project(p)
     p.add_argument("--sheet", required=True, help="the edited sheet file (YAML or JSON)")
-    p.add_argument("--profile")
+    p.add_argument("--scale")
     p.add_argument("--against", help="registered sheet id (prefix) to compare with; default: the latest sheet registered from the same file")
     p.add_argument("--list", action="store_true", help="list ids instead of counts")
 
@@ -105,7 +105,7 @@ def _run(args: argparse.Namespace) -> int:
             print(json.dumps(counts, sort_keys=True), file=sys.stderr)
             return 0
         if args.command == "diff-sheet":
-            expansion = expand_sheet(load_sheet(args.sheet), profile=args.profile)
+            expansion = expand_sheet(load_sheet(args.sheet), scale=args.scale)
             baseline = find_baseline(conn, str(args.sheet), args.against)
             diff = diff_sheet(conn, nodes_dir, expansion, baseline)
             print(json.dumps(diff if args.list else diff_counts(diff), indent=2, sort_keys=True))

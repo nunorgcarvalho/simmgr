@@ -92,12 +92,12 @@ class DerivedTool(fake_tool.FakeTool):
 def test_overrides_apply_to_the_base_as_written_and_derived_values_follow() -> None:
     derived = ToolHandle(DerivedTool())
     s = sheet(
-        profiles={"big": {"population.n": 1000}},
+        scales={"big": {"population.n": 1000}},
         axes=[{"product": {"population.causal_fraction": [0.1, 0.5]}}],
         sets=[{"name": "bigger", "override": {"population.n": 4000}}],
     )
     # the base completes to n=50 and n_causal=5, which must not leak into the overrides
-    exp = expand_sheet(s, derived, profile="big")
+    exp = expand_sheet(s, derived, scale="big")
     got = {
         (st.plan.complete["population"]["n"], st.plan.complete["population"]["causal_fraction"]): st.plan.complete[
             "population"
@@ -112,9 +112,9 @@ def test_overrides_apply_to_the_base_as_written_and_derived_values_follow() -> N
         if st.collection_path == ""
     }
     assert root == {0.1: 100, 0.5: 500}
-    # a profile alone, and an axis alone
-    only_profile = expand_sheet(sheet(profiles={"big": {"population.n": 1000}}), derived, profile="big")
-    assert [st.plan.complete["population"]["n_causal"] for st in only_profile.studies] == [100]
+    # a scale alone, and an axis alone
+    only_scale = expand_sheet(sheet(scales={"big": {"population.n": 1000}}), derived, scale="big")
+    assert [st.plan.complete["population"]["n_causal"] for st in only_scale.studies] == [100]
     # the sheet's own base is not completed in place: the derived value is not written as an override
     only_axis = expand_sheet(sheet(axes=[{"zip": {"population.n": [100, 300]}}]), derived)
     assert sorted(st.plan.complete["population"]["n_causal"] for st in only_axis.studies) == [10, 30]
@@ -162,7 +162,7 @@ def test_unknown_paths_are_errors_everywhere_a_path_is_set() -> None:
         sheet(override={"population.nn": 1}),
         sheet(axes=[{"product": {"population.nn": [1, 2]}}]),
         sheet(sets=[{"name": "s", "override": {"cohorts[name=zzz].size": 1}}]),
-        sheet(profiles={"p": {"population.m": 1}}, profile="p"),
+        sheet(scales={"p": {"population.m": 1}}, scale="p"),
         sheet(project_seed=1, project_seed_path="population.sed"),
     ]
     for s in cases:
@@ -178,20 +178,20 @@ def test_a_path_that_exists_only_in_the_complete_spec_is_accepted() -> None:
     assert exp.studies[0].plan.complete["population"]["replicate"] == 4
 
 
-def test_profiles_apply_and_change_identity() -> None:
-    s = sheet(profiles={"toy": {"population.n": 5}, "full": {"population.n": 500}})
-    toy = expand_sheet(s, handle(), profile="toy")
-    full = expand_sheet(s, handle(), profile="full")
+def test_scales_apply_and_change_identity() -> None:
+    s = sheet(scales={"toy": {"population.n": 5}, "full": {"population.n": 500}})
+    toy = expand_sheet(s, handle(), scale="toy")
+    full = expand_sheet(s, handle(), scale="full")
     plain = expand_sheet(s, handle())
     assert toy.studies[0].plan.complete["population"]["n"] == 5
     assert full.studies[0].plan.complete["population"]["n"] == 500
     assert plain.studies[0].plan.complete["population"]["n"] == 50
     assert len({toy.expansion_id, full.expansion_id, plain.expansion_id}) == 3
-    assert toy.profile == "toy" and plain.profile is None
-    with pytest.raises(SheetError, match="unknown profile"):
-        expand_sheet(s, handle(), profile="huge")
-    # a default profile can be written in the sheet itself
-    assert expand_sheet({**s, "profile": "toy"}, handle()).studies[0].plan.complete["population"]["n"] == 5
+    assert toy.scale == "toy" and plain.scale is None
+    with pytest.raises(SheetError, match="unknown scale"):
+        expand_sheet(s, handle(), scale="huge")
+    # a default scale can be written in the sheet itself
+    assert expand_sheet({**s, "scale": "toy"}, handle()).studies[0].plan.complete["population"]["n"] == 5
 
 
 def test_project_seed_is_written_at_its_path() -> None:
@@ -328,7 +328,7 @@ tool: fake_tool:tool
 base:
   population: {n: 50}
   cohorts: [{name: a}]
-profiles:
+scales:
   toy:
     population.n: 5
 axes:
@@ -373,7 +373,7 @@ def test_cli_expand_sheet(tmp_path: Path, capsys) -> None:
     assert '"studies": 8' in out and "with_big_cohort" in out
     with sqlite3.connect(root / "registry" / "simmgr.sqlite") as conn:
         assert conn.execute("SELECT COUNT(*) FROM studies").fetchone()[0] == 0
-    assert main(["expand-sheet", "--project-config", config, "--sheet", str(sheet_file), "--profile", "toy"]) == 0
+    assert main(["expand-sheet", "--project-config", config, "--sheet", str(sheet_file), "--scale", "toy"]) == 0
     capsys.readouterr()
     with sqlite3.connect(root / "registry" / "simmgr.sqlite") as conn:
         assert conn.execute("SELECT COUNT(*) FROM studies").fetchone()[0] == 8

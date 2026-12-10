@@ -77,7 +77,7 @@ These are design choices, not bugs. Each could go either way.
    of it. Is that right, or should it be the same everywhere?
 4. **Squares or bar.** A row draws one square per child up to 24 children, else a bar. Is that
    threshold right?
-5. **Names.** Leaves read "measure · profile full · replicate 0" with the id after it. Does that
+5. **Names.** Leaves read "measure · scale full · replicate 0" with the id after it. Does that
    tell you enough, or would you rather see other values?
 6. **Grid view** of a sweep against replicates (planned for version 2, E2): wanted soon?
 

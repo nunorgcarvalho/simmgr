@@ -72,8 +72,8 @@ class Project:
     def conn(self):
         return reg.connect(self.db)
 
-    def register(self, sh: dict, source: str | None = None, profile=None):
-        exp = expand_sheet(sh, ToolHandle(RecTool()), profile=profile)
+    def register(self, sh: dict, source: str | None = None, scale=None):
+        exp = expand_sheet(sh, ToolHandle(RecTool()), scale=scale)
         with self.conn() as conn:
             register_expansion(conn, self.nodes, self.sheets, sh, exp, source_path=source)
         return exp

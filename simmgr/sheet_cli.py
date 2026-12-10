@@ -16,7 +16,7 @@ def add_parser(sub: "argparse._SubParsersAction") -> None:
     p.add_argument("--project-config")
     p.add_argument("--global-config")
     p.add_argument("--sheet", required=True, help="the sheet file (YAML or JSON)")
-    p.add_argument("--profile", help="a profile of the sheet to apply")
+    p.add_argument("--scale", help="a scale of the sheet to apply")
     p.add_argument("--dry-run", action="store_true", help="expand and report; write nothing")
     p.add_argument("--list", action="store_true", help="also list every study")
 
@@ -24,7 +24,7 @@ def add_parser(sub: "argparse._SubParsersAction") -> None:
 def run(args: argparse.Namespace) -> int:
     try:
         sheet = load_sheet(args.sheet)
-        expansion = expand_sheet(sheet, profile=args.profile)
+        expansion = expand_sheet(sheet, scale=args.scale)
     except SheetError as exc:
         print(f"error: {exc}")
         return 2

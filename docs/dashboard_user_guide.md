@@ -134,7 +134,7 @@ from your laptop's browser. They show a copy button for the path instead.
 - **Rows:** the caret opens a row in place. A click on the name shows only that group, and the
   breadcrumb grows. Small groups are drawn as one square per child, larger ones as a bar.
 - **Names:** a node is named by what tells it apart, not by its id: its kind, then the label and
-  replicate values that the levels above do not already fix ("measure · profile full ·
+  replicate values that the levels above do not already fix ("measure · scale full ·
   replicate 0"), then its short id in gray. Problem lists name nodes the same way.
 - **CPU time** is the CPU time used by the group's attempts, including the time so far of those
   running. **peak** is the largest memory figure that is a measurement (see Resources).
